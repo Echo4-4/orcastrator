@@ -174,10 +174,11 @@ def make_handler(app):
 
     def put_project(h, q, b, pid):
         g = app.clean(b, pid)
+        patch = app.servers.ensure_keys(g)          # "Create a new SSH key pair": make it, keep the public half in the node
         a = app.analyze(g)
         g["gen_hash"] = a["hash"]
         app.store.save(g)
-        h.send_json({"analysis": a})
+        h.send_json({"analysis": a, "patch": patch})
 
     def del_project(h, q, b, pid):
         app.store.delete(pid)
@@ -306,6 +307,10 @@ def make_handler(app):
     def srv_orca(h, q, b, pid, name):
         h.send_json(app.servers.add_to_orca(pid, name))
 
+    def srv_key(h, q, b, pid, name):
+        fname, data = app.servers.key_file(pid, name)
+        h.send_file(fname, data, "application/x-pem-file")
+
     def srv_job(h, q, b):
         h.send_json({"job": app.servers.job(q.get("id", ""), int(q.get("since", 0)))})
 
@@ -344,6 +349,7 @@ def make_handler(app):
         (r"/api/servers", "GET", srv_list), (r"/api/servers/job", "GET", srv_job), (r"/api/servers/job/stop", "POST", srv_job_stop),
         (SP, "GET", srv_get), (SP + "/settings", "POST", srv_settings), (SP + "/check", "POST", srv_check),
         (SP + "/install-docker", "POST", srv_install), (SP + "/run", "POST", srv_run), (SP + "/orca", "POST", srv_orca),
+        (SP + "/key", "GET", srv_key),
         *[(f"/api/loom/{name}", "POST", loom_route(fn)) for name, fn in loom.HANDLERS.items()],
     ]
     return H

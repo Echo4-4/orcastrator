@@ -2,6 +2,7 @@
 and the Install Docker option round-tripping through generated HCL. Run:  python3 -m unittest discover -s tests -v"""
 import json
 import os
+import shutil
 import stat
 import sys
 import tempfile
@@ -142,6 +143,49 @@ class Servers(unittest.TestCase):
         # Orca registration needs the panel to be running
         code, body = self.api("POST", f"/api/servers/{self.pid}/{n}/orca")
         self.assertEqual(code, 409); self.assertIn("Orca", body["error"] if "error" in body else json.dumps(body))
+
+    @unittest.skipUnless(shutil.which("ssh-keygen"), "needs ssh-keygen")
+    def test_new_key_pair_is_made_here_and_stays_private(self):
+        g = templates.build("web-server", "Keys", "aws")
+        pid = self.app.store.create("Keys", g)["project"]["id"]
+        g = self.app.store.load(pid)
+        inst = next(n for n in g["nodes"] if n["type"] == "aws_instance")
+        inst["attrs"]["new_key"] = True
+        code, out = self.api("PUT", f"/api/project/{pid}", g)
+        self.assertEqual(code, 200)
+        pub = out["patch"][inst["id"]]["public_key"]
+        self.assertTrue(pub.startswith("ssh-ed25519 "))
+        hcl = out["analysis"]["hcl"]
+        self.assertIn(f'key_name   = "{pid}-{inst["name"]}"', hcl); self.assertIn(pub, hcl)
+        self.assertNotIn("PRIVATE KEY", hcl)
+        # the private half is on disk, owner-only, and nowhere in the project's files
+        key = self.app.servers.key_path(f"{pid}-{inst['name']}")
+        self.assertEqual(stat.S_IMODE(key.stat().st_mode), 0o600)
+        self.assertEqual(stat.S_IMODE(key.parent.stat().st_mode), 0o700)
+        for f in self.app.store.dir(pid).rglob("*"):
+            if f.is_file():
+                self.assertNotIn("PRIVATE KEY", f.read_text(errors="ignore"), str(f))
+        # saving again makes no new key; the server page links the key and offers it for download
+        g2 = self.app.store.load(pid)
+        code, out2 = self.api("PUT", f"/api/project/{pid}", g2)
+        self.assertEqual(out2["patch"], {})
+        s = self.app.servers.get(pid, inst["name"])
+        self.assertTrue(s["key_made"]); self.assertEqual(s["key"], str(key))
+        req = urllib.request.Request(f"http://127.0.0.1:{self.port}/api/servers/{pid}/{inst['name']}/key", headers={"X-Orca-Token": self.app.token})
+        with urllib.request.urlopen(req) as r:
+            self.assertIn(b"BEGIN OPENSSH PRIVATE KEY", r.read())
+        # no key was made for a server that did not ask for one
+        self.assertEqual(self.api("GET", f"/api/servers/{self.pid}/{self.inst['name']}/key")[0], 404)
+        # your own public key is kept as given, and no .pem is made
+        inst["attrs"].update(new_key=True, public_key="ssh-ed25519 AAAAmine me@laptop")
+        inst["name"] = "other"
+        g3 = {**g2, "nodes": [{**n, "attrs": dict(n["attrs"])} for n in g2["nodes"]]}
+        for n in g3["nodes"]:
+            if n["type"] == "aws_instance":
+                n["name"] = "other"; n["attrs"]["public_key"] = "ssh-ed25519 AAAAmine me@laptop"
+        code, out3 = self.api("PUT", f"/api/project/{pid}", g3)
+        self.assertEqual(out3["patch"], {})
+        self.assertFalse(self.app.servers.key_path(f"{pid}-other").exists())
 
     def test_install_docker_option_round_trips(self):
         aws = providers.get("aws")

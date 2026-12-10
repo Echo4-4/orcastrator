@@ -24,3 +24,4 @@
 #serversv button.primary:hover{filter:brightness(1.1)}
 #serversv button:disabled{opacity:.5;cursor:default}
 .sv-wrap>.sv-h{margin-bottom:16px}
+.sv-made{font-size:12px;line-height:1.5;margin:-2px 0 12px;color:var(--hd,var(--dim))}.sv-made button{margin-left:6px;font-size:12px}

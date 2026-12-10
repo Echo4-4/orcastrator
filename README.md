@@ -20,9 +20,12 @@ Azure, GCP, Docker and Kubernetes plug in as new providers in orca/providers/.
 An EC2 instance you apply in an AWS project becomes a **server** you can work on from Orcastrator (sidebar > Servers, or
 the "Server ›" link on the instance's row in the project's Resources tab).
 
-1. On the EC2 node, tick **Install Docker on first boot** (adds a startup script), give it a **public IP** and a **key pair name**,
-   make sure its security group allows **port 22 from your address**, then Plan and Apply.
-2. Open the server page. Point it at the `.pem` key file on this computer (the file is only handed to ssh by path, never read or stored),
+1. On the EC2 node, tick **Install Docker on first boot** (adds a startup script) and give it a **public IP**. For the login key,
+   either tick **Create a new SSH key pair** (Orcastrator makes it on this computer with `ssh-keygen`; AWS and your Terraform files
+   only ever get the public half, and the private `.pem` is kept in `~/.orcastrator/keys`) or type the name of a key pair you
+   already have in AWS. Make sure the security group allows **port 22 from your address**, then Plan and Apply.
+2. Open the server page. A key Orcastrator made is filled in for you (and has a **Download .pem** button). For your own key, type the
+   path of the `.pem` on this computer (it is only handed to ssh by path, never read or stored),
    press **Test connection**, then **Install Docker** if it isn't there yet (also works on instances created without the option).
 3. Run Docker commands in the **Console** (each runs over ssh on the server), or press **Add to Orca** to manage the server's
    containers, images and volumes from the Orca page like any other host.

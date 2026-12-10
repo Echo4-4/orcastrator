@@ -23,6 +23,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from .providers.aws import keypair_name
+
 USER_RE = re.compile(r"[a-z_][a-z0-9_-]{0,31}")
 HOST_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9.\-]{0,252}")
 NODE_RE = re.compile(r"[a-z0-9][a-z0-9_\-]*")
@@ -142,6 +144,50 @@ class Servers:
                     out[r["name"]] = insts[0].get("attributes") or {}
         return out
 
+    # ---- key pairs made by Orcastrator ----------------------------------------------------------------
+    def key_path(self, kn):
+        return self.root / "keys" / f"{kn}.pem"
+
+    def ensure_keys(self, graph):
+        """For every instance with "Create a new SSH key pair" on and no public key yet, make the pair with ssh-keygen
+        (private key stays in <data dir>/keys, mode 600) and put the PUBLIC key into the node. Returns {node id: attrs}
+        so the browser can show what was filled in."""
+        patch = {}
+        pid = graph["project"]["id"]
+        for n in graph.get("nodes", []):
+            at = n.get("attrs", {})
+            if n.get("type") != "aws_instance" or not at.get("new_key") or str(at.get("public_key") or "").strip():
+                continue
+            kn = keypair_name(pid, n["name"])
+            priv = self.key_path(kn)
+            pub = priv.with_name(priv.name + ".pub")
+            if not (priv.is_file() and pub.is_file()):
+                if not shutil.which("ssh-keygen"):
+                    raise ValueError("ssh-keygen was not found, so a key pair cannot be made. Install OpenSSH, or paste your own public key.")
+                priv.parent.mkdir(parents=True, exist_ok=True)
+                try:
+                    os.chmod(priv.parent, 0o700)
+                except OSError:
+                    pass
+                for f in (priv, pub):
+                    f.unlink(missing_ok=True)
+                r = subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", f"orcastrator {kn}", "-f", str(priv)],
+                                   capture_output=True, text=True, timeout=30)
+                if r.returncode != 0 or not pub.is_file():
+                    raise ValueError("ssh-keygen failed: " + ((r.stderr or r.stdout).strip().splitlines() or ["unknown error"])[-1])
+            at["public_key"] = " ".join(pub.read_text().split())
+            patch[n["id"]] = {"public_key": at["public_key"]}
+        return patch
+
+    def key_file(self, pid, name):
+        """(download name, bytes) of the key Orcastrator made for this server."""
+        n = self.node(pid, name)
+        kn = keypair_name(pid, name)
+        f = self.key_path(kn)
+        if not n["attrs"].get("new_key") or not f.is_file():
+            raise KeyError("no key was made for this server")
+        return f.name, f.read_bytes()
+
     def _guess_key(self, key_name):
         if not key_name:
             return ""
@@ -156,13 +202,14 @@ class Servers:
         name = node["name"]
         at = state.get(name) or {}
         st = self.settings(pid, name)
-        key_name = node["attrs"].get("key_name") or at.get("key_name") or ""
+        made = bool(node["attrs"].get("new_key")) and self.key_path(keypair_name(pid, name)).is_file()
+        key_name = keypair_name(pid, name) if made else (node["attrs"].get("key_name") or at.get("key_name") or "")
         ip = st["host"] or at.get("public_ip") or ""
         return {
             "id": f"{pid}/{name}", "pid": pid, "name": name,
             "instance_type": node["attrs"].get("instance_type") or "",
             "key_name": key_name,
-            "wants_docker": bool(node["attrs"].get("install_docker")),
+            "wants_docker": bool(node["attrs"].get("install_docker")), "key_made": made,
             "applied": bool(at.get("id")), "instance_id": at.get("id") or "",
             "state": at.get("instance_state") or ("" if not at.get("id") else "unknown"),
             "ip": ip, "public_dns": at.get("public_dns") or "", "private_ip": at.get("private_ip") or "",

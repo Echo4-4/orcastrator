@@ -82,6 +82,8 @@ async function srvDetail(body, pid, name) {
       <div class="ac"><h4>Connection</h4>
         <label>Login user<input id="sv-user" value="${srvEsc(s.user)}" spellcheck="false"></label>
         <label>Key file (full path on this computer)<input id="sv-key" value="${srvEsc(s.key)}" placeholder="/home/you/.ssh/${srvEsc(s.key_name || "my-key")}.pem" spellcheck="false"></label>
+        ${s.key_made ? `<div class="sv-made">Orcastrator made this key pair when the server was created. The private key stays on this computer.
+          <button id="sv-dlkey">Download .pem</button></div>` : ""}
         <label>Address override <span class="mut">(optional; otherwise the instance's public IP)</span><input id="sv-host" value="${srvEsc(s.host_override)}" placeholder="${srvEsc(s.ip || "203.0.113.10")}" spellcheck="false"></label>
         <div class="sv-row"><button id="sv-save">Save</button><button class="primary" id="sv-test">Test connection</button></div>
         <div id="sv-chk" class="sv-chk"></div>
@@ -107,6 +109,15 @@ async function srvDetail(body, pid, name) {
   body.querySelectorAll(".chip").forEach(b => b.onclick = () => { q("sv-cmd").value = b.dataset.c; q("sv-cmd").focus(); });
   q("sv-copy").onclick = async () => { try { await navigator.clipboard.writeText(sshLine()); toast("Copied"); } catch { toast(sshLine()); } };
 
+  if (q("sv-dlkey")) q("sv-dlkey").onclick = async () => {
+    try {
+      const r = await rawApi("GET", base + "/key");
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(await r.blob()); a.download = `${pid}-${name}.pem`; document.body.append(a); a.click(); a.remove();
+      toast("Saved to your downloads. Keep it private: chmod 600 on Mac/Linux.");
+    } catch (e) { fail(e); }
+  };
   const save = async () => {
     s = (await api("POST", base + "/settings", { user: q("sv-user").value, key: q("sv-key").value, host: q("sv-host").value })).server;
     q("sv-sshline").textContent = sshLine();

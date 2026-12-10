@@ -21,6 +21,11 @@ def hyphen(name):
     return name.replace("_", "-")
 
 
+def keypair_name(project_id, node_name):
+    """AWS name (and local file name) of the key pair Orcastrator makes for an instance."""
+    return f"{project_id}-{hyphen(node_name)}"
+
+
 def snake(s):
     s = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", s)
     s = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1_\2", s)
@@ -212,6 +217,10 @@ for u in ec2-user ubuntu admin; do id "$u" >/dev/null 2>&1 && usermod -aG docker
 
 def h_instance(node, ctx, w, xk, xb):
     a = node["attrs"]
+    if a.get("new_key") and a.get("public_key") and not a.get("key_name") and "key_name" not in xk:
+        w.comp("aws_key_pair", node["name"], [f"key_name = {quote(keypair_name(ctx.g['project']['id'], node['name']))}",
+                                              f"public_key = {quote(' '.join(str(a['public_key']).split()))}"])
+        w.attr("key_name", f"aws_key_pair.{node['name']}.key_name")
     if a.get("install_docker") and not a.get("user_data") and "user_data" not in xk:
         w.attr_lines(["user_data = <<-EOT"] + [("  " + l) if l else l for l in DOCKER_USER_DATA.splitlines()] + ["EOT"])
     if "ami" not in xk:
@@ -871,6 +880,8 @@ def v_instance(n, ctx, add, region):
         add(n, "error", "arch_mismatch", "This image is x86_64 but the instance type is Graviton (arm64).", attr="instance_type")
     if a.get("ami_mode") == "custom" and not a.get("ami") and "ami" not in {e["key"] for e in n.get("extra", [])}:
         add(n, "error", "missing_attr", "AMI id is required for a custom image.", attr="ami")
+    if a.get("new_key") and a.get("key_name"):
+        add(n, "warn", "key_both", "The key pair name is ignored while \"Create a new SSH key pair\" is on.", attr="key_name")
     if a.get("install_docker") and not a.get("user_data") and not a.get("associate_public_ip_address"):
         add(n, "warn", "docker_no_ip", "Docker will install, but without a public IP Orcastrator cannot connect to this server.",
             attr="associate_public_ip_address")

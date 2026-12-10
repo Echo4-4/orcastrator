@@ -329,6 +329,7 @@ async function save() {
   try {
     const r = await api("PUT", "/project/" + S.pid, S.g);
     S.an = r.analysis; S.dirty = false;
+    for (const [id, at] of Object.entries(r.patch || {})) { const n = S.g.nodes.find(x => x.id === id); if (n) Object.assign(n.attrs, at); }
     setSave("saved", "ok");
     renderSide(); renderCanvas();
   } catch (e) { setSave("save failed", "err"); fail(e); }

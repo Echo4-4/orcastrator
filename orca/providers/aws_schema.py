@@ -164,6 +164,11 @@ TYPES = [
               options=["latest_al2023", "custom"], option_labels={"latest_al2023": "Latest Amazon Linux 2023", "custom": "Custom AMI id"}),
             A("ami", "str", "AMI id", virtual=True, show_if={"ami_mode": "custom"}, placeholder="ami-0123456789abcdef0"),
             A("instance_type", "select", "Instance type", required=True, options=INSTANCE_TYPES, groups=INSTANCE_GROUPS, default="t3.micro"),
+            A("new_key", "bool", "Create a new SSH key pair", virtual=True, default=False,
+              help="Orcastrator makes the key on this computer and gives AWS only the public half. The private .pem stays in "
+                   "~/.orcastrator/keys and never goes into your Terraform files or state. Download it from the Servers page."),
+            A("public_key", "text", "Public key", virtual=True, show_if={"new_key": True},
+              help="Filled in for you. You can paste your own public key here instead (then no .pem is made)."),
             A("key_name", "str", "Key pair name", placeholder="optional; prefer SSM Session Manager"),
             A("associate_public_ip_address", "bool", "Public IP", default=False, tf_default=False),
             A("root_volume_size", "int", "Root volume (GiB)", virtual=True, default=20, min=8, max=16384),
