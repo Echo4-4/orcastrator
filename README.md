@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 # Orcastrator (AWS phase)
 
 Draw your AWS infrastructure, get real Terraform. Edit the Terraform and the diagram follows.
@@ -16,6 +15,22 @@ orca/reconcile.py (code -> diagram merge), orca/clone.py (duplicate a VPC with c
 orca/runner.py (Terraform jobs), orca/server.py (HTTP API), static/index.html (UI).
 Azure, GCP, Docker and Kubernetes plug in as new providers in orca/providers/.
 
+## Servers: EC2 over SSH, Docker, Orca
+
+An EC2 instance you apply in an AWS project becomes a **server** you can work on from Orcastrator (sidebar > Servers, or
+the "Server ›" link on the instance's row in the project's Resources tab).
+
+1. On the EC2 node, tick **Install Docker on first boot** (adds a startup script), give it a **public IP** and a **key pair name**,
+   make sure its security group allows **port 22 from your address**, then Plan and Apply.
+2. Open the server page. Point it at the `.pem` key file on this computer (the file is only handed to ssh by path, never read or stored),
+   press **Test connection**, then **Install Docker** if it isn't there yet (also works on instances created without the option).
+3. Run Docker commands in the **Console** (each runs over ssh on the server), or press **Add to Orca** to manage the server's
+   containers, images and volumes from the Orca page like any other host.
+
+Notes: the console is one command at a time, not a full terminal (a copyable `ssh` line is shown for that). The address comes from the
+project's terraform.tfstate, so it changes if the instance is stopped and started without an Elastic IP; Orca's saved host
+must then be re-added. Needs the system `ssh` program. Code: orca/servers.py, static/servers.js, static/servers.css.
+
 ## Page addresses
 
 Every page has its own address, so refresh, Back/Forward, bookmarks and shared links work:
@@ -23,6 +38,8 @@ Every page has its own address, so refresh, Back/Forward, bookmarks and shared l
     /                         dashboard
     /aws                      AWS projects and templates
     /aws/<project>/<tab>      a project; tab is ov, arch, res or sec
+    /servers                  EC2 servers
+    /servers/<project>/<name> one server
     /orca                     Orca (Docker panel)
     /loom/<tab>               Loom; tab is diff, graph, tree, reflog or compare
 
@@ -65,6 +82,3 @@ nothing to install. It uses Orcastrator's own address and per-run token, and fol
   (Loom's own styles, kept in a shadow root so they cannot clash with Orcastrator's) and static/loom.css (theme bridge).
 - Tests: `python3 -m unittest discover -s tests -v`
 
-=======
-hi
->>>>>>> e8f706106ba370b661715fbca14e553a6669d7c7

@@ -17,11 +17,12 @@ from .model import Store, empty_graph
 from .panel import Panel
 from .reconcile import import_new, reconcile
 from .runner import Runner, check_credentials, tool_versions
+from .servers import Servers
 from .templates import TEMPLATES, build
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
 # Page addresses the browser may open directly (all answered with the same single page; router.js shows the right view)
-PAGE = re.compile(r"/(?:aws|azure|gcp|orca|loom)(?:/[A-Za-z0-9][A-Za-z0-9._-]*){0,3}/?")
+PAGE = re.compile(r"/(?:aws|azure|gcp|orca|loom|servers)(?:/[A-Za-z0-9][A-Za-z0-9._-]*){0,3}/?")
 MAX_BODY = 8 * 1024 * 1024
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
 
@@ -33,6 +34,7 @@ class App:
         self.token = secrets.token_urlsafe(24)
         self.hosts = LOCAL_HOSTS | set(extra_hosts)
         self.panel = Panel(data_dir)
+        self.servers = Servers(self.store, self.runner, data_dir, self.panel)
 
     def analyze(self, graph):
         prov = providers.get(graph["settings"].get("provider", "aws"))
@@ -282,6 +284,34 @@ def make_handler(app):
         app.panel.stop()
         h.send_json(app.panel.status())
 
+    def srv_list(h, q, b):
+        h.send_json({"servers": app.servers.list()})
+
+    def srv_get(h, q, b, pid, name):
+        h.send_json({"server": app.servers.get(pid, name)})
+
+    def srv_settings(h, q, b, pid, name):
+        app.servers.set_settings(pid, name, b)
+        h.send_json({"server": app.servers.get(pid, name)})
+
+    def srv_check(h, q, b, pid, name):
+        h.send_json(app.servers.check(pid, name))
+
+    def srv_install(h, q, b, pid, name):
+        h.send_json({"job": app.servers.install_docker(pid, name).view(0)})
+
+    def srv_run(h, q, b, pid, name):
+        h.send_json({"job": app.servers.run(pid, name, b.get("cmd")).view(0)})
+
+    def srv_orca(h, q, b, pid, name):
+        h.send_json(app.servers.add_to_orca(pid, name))
+
+    def srv_job(h, q, b):
+        h.send_json({"job": app.servers.job(q.get("id", ""), int(q.get("since", 0)))})
+
+    def srv_job_stop(h, q, b):
+        h.send_json({"job": app.servers.stop_job(b.get("id", ""))})
+
     def loom_route(fn):
         def go(h, q, b):
             try:
@@ -292,6 +322,7 @@ def make_handler(app):
         return go
 
     P = r"/api/project/([a-z0-9][a-z0-9\-]*)"
+    SP = r"/api/servers/([a-z0-9][a-z0-9\-]*)/([a-z0-9][a-z0-9_\-]*)"
     ROUTES = [
         (r"/api/state", "GET", state),
         (r"/api/projects", "POST", create_project),
@@ -310,6 +341,9 @@ def make_handler(app):
         (r"/api/aws/check", "POST", aws_check),
         (r"/api/panel", "GET", panel_status), (r"/api/panel/install", "POST", panel_install),
         (r"/api/panel/start", "POST", panel_start), (r"/api/panel/stop", "POST", panel_stop),
+        (r"/api/servers", "GET", srv_list), (r"/api/servers/job", "GET", srv_job), (r"/api/servers/job/stop", "POST", srv_job_stop),
+        (SP, "GET", srv_get), (SP + "/settings", "POST", srv_settings), (SP + "/check", "POST", srv_check),
+        (SP + "/install-docker", "POST", srv_install), (SP + "/run", "POST", srv_run), (SP + "/orca", "POST", srv_orca),
         *[(f"/api/loom/{name}", "POST", loom_route(fn)) for name, fn in loom.HANDLERS.items()],
     ]
     return H

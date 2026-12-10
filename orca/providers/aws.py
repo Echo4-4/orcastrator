@@ -198,8 +198,22 @@ def h_sg(node, ctx, w, xk, xb):
             w.block(kind, rule_lines(r, ctx))
 
 
+DOCKER_MARK = "# orcastrator:install-docker"
+DOCKER_USER_DATA = """#!/bin/bash
+""" + DOCKER_MARK + """
+set -eux
+if command -v dnf >/dev/null 2>&1; then dnf install -y docker
+elif command -v apt-get >/dev/null 2>&1; then apt-get update -y && apt-get install -y docker.io
+elif command -v yum >/dev/null 2>&1; then yum install -y docker
+fi
+systemctl enable --now docker
+for u in ec2-user ubuntu admin; do id "$u" >/dev/null 2>&1 && usermod -aG docker "$u" || true; done"""
+
+
 def h_instance(node, ctx, w, xk, xb):
     a = node["attrs"]
+    if a.get("install_docker") and not a.get("user_data") and "user_data" not in xk:
+        w.attr_lines(["user_data = <<-EOT"] + [("  " + l) if l else l for l in DOCKER_USER_DATA.splitlines()] + ["EOT"])
     if "ami" not in xk:
         if a.get("ami_mode", "latest_al2023") == "latest_al2023":
             w.attrs.insert(0, f"ami = data.aws_ami.{S.AMI_DATA_NAME}.id")
@@ -406,6 +420,11 @@ def p_sg(node, block, res, used, usedb):
 
 def p_instance(node, block, res, used, usedb):
     at = block.attrs
+    if "user_data" in at and at["user_data"].raw.lstrip().startswith("<<"):
+        txt = heredoc_text(at["user_data"].raw)
+        if txt is not None and txt.strip() == DOCKER_USER_DATA.strip():      # our own startup script: show it as the checkbox
+            node["attrs"]["install_docker"] = True
+            used.add("user_data")
     if "ami" in at:
         k, v = hcl.evaluate(at["ami"].raw)
         if k == "ref" and v == ("data.aws_ami", S.AMI_DATA_NAME, "id") and res.ami_ok:
@@ -852,6 +871,9 @@ def v_instance(n, ctx, add, region):
         add(n, "error", "arch_mismatch", "This image is x86_64 but the instance type is Graviton (arm64).", attr="instance_type")
     if a.get("ami_mode") == "custom" and not a.get("ami") and "ami" not in {e["key"] for e in n.get("extra", [])}:
         add(n, "error", "missing_attr", "AMI id is required for a custom image.", attr="ami")
+    if a.get("install_docker") and not a.get("user_data") and not a.get("associate_public_ip_address"):
+        add(n, "warn", "docker_no_ip", "Docker will install, but without a public IP Orcastrator cannot connect to this server.",
+            attr="associate_public_ip_address")
     if not a.get("imdsv2"):
         add(n, "warn", "imdsv1", "IMDSv2 is not required; instance metadata is exposed to SSRF-style attacks.", attr="imdsv2")
 

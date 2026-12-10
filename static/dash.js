@@ -15,7 +15,7 @@ goHome=async function(){
   const pd=Object.values(S.pd),res=pd.reduce((a,x)=>a+x.g.nodes.length,0),iss=pd.reduce((a,x)=>a+(x.an?.issues?.length||0),0);
   const nav=(n,x="",c="")=>`<button class="nav ${c}" data-n="${n}">${n}${x}</button>`;
   const rows=S.projects.map((p,i)=>{const d=S.pd[p.id];return `<tr class="r" style="--i:${i}"><td>${p.name||p.id}</td><td>${isAws(p)?"AWS":p.provider}</td><td>${d?d.g.nodes.length:"–"}</td><td>${d?`<span class="st ${d.an?.errors?"bad":d.an?.issues?.length?"wn":"ok"}">${d.an?.errors?d.an.errors+" errors":d.an?.issues?.length?d.an.issues.length+(d.an.issues.length===1?" warning":" warnings"):"Clean"}</span>`:"–"}</td><td style="white-space:nowrap"><button data-open="${p.id}">Open</button> <button class="del" data-del="${p.id}" data-nm="${(p.name||p.id).replace(/"/g,"")}">Delete</button></td></tr>`}).join("")||`<tr><td colspan=5 style="color:var(--hd)">No projects yet. Start one from the AWS card.</td></tr>`;
-  $("#home").replaceChildren(H(`<nav class="sb"><div class="logo">${LOGO}<div><b>Orcastrator</b><small>by Echo404</small></div></div><div class="grp">Overview</div>${nav("Home","","on")}<div class="grp">Cloud</div>${nav("AWS")}${nav("Azure","<em>Soon</em>","lk")}${nav("GCP","<em>Soon</em>","lk")}<div class="grp">Echo404 tools</div>${nav("Orca")}${nav("Loom").replace(">Loom",'><span><img class="cl" src="/static/icons/loom/logo.svg" alt="">Loom</span>')}<div class="grp">Others</div>${nav("Help")}</nav>`),
+  $("#home").replaceChildren(H(`<nav class="sb"><div class="logo">${LOGO}<div><b>Orcastrator</b><small>by Echo404</small></div></div><div class="grp">Overview</div>${nav("Home","","on")}<div class="grp">Cloud</div>${nav("AWS")}${nav("Servers")}${nav("Azure","<em>Soon</em>","lk")}${nav("GCP","<em>Soon</em>","lk")}<div class="grp">Echo404 tools</div>${nav("Orca")}${nav("Loom").replace(">Loom",'><span><img class="cl" src="/static/icons/loom/logo.svg" alt="">Loom</span>')}<div class="grp">Others</div>${nav("Help")}</nav>`),
   H(`<main class="mn hm"><div class="top"><span class="crumb">Home / <b>Overview</b></span><button class="srch">Search…  ⌘K</button><span id="th"></span></div>
   <h1>Welcome back,<br>Echo404</h1><div class="sub">Last update: ${new Date().toLocaleTimeString()}</div>
   <div class="strip">${(()=>{const v=S.env?.terraform,m=v&&v.match(/^(terraform|opentofu)\s+(.*)$/i);return `<span>${m?m[1]:"Terraform"}<b>${m?m[2]:v||"not installed"}</b></span>`})()}<span>AWS projects<b>${pd.length}</b></span><span>Resources<b>${res}</b></span><span>Open issues<b>${iss}</b></span></div>
@@ -26,7 +26,7 @@ goHome=async function(){
   $("#th").replaceWith(tsw());$(".srch").onclick=search;
   $("#home").querySelectorAll("[data-open]").forEach(b=>b.onclick=()=>openProject(b.dataset.open).catch(fail));
   $("#home").querySelectorAll("[data-del]").forEach(b=>b.onclick=async()=>{if(!confirm(`Delete project "${b.dataset.nm}"? Local files are removed; real AWS resources are not touched.`))return;try{await api("DELETE","/project/"+b.dataset.del);if(S.pid===b.dataset.del){S.pid=null;S.g=null}await refreshProjects();goHome()}catch(e){fail(e)}});
-  $("#home").querySelectorAll("[data-n]").forEach(b=>b.onclick=()=>{const n=b.dataset.n;if(n==="AWS")openAws();else if(n==="Orca")orcaView();else if(n==="Loom")loomView();else if(n==="Help")toast("Docs coming soon.")});
+  $("#home").querySelectorAll("[data-n]").forEach(b=>b.onclick=()=>{const n=b.dataset.n;if(n==="AWS")openAws();else if(n==="Servers")serversView();else if(n==="Orca")orcaView();else if(n==="Loom")loomView();else if(n==="Help")toast("Docs coming soon.")});
 };
 function search(){
   if($("#k"))return;
@@ -42,7 +42,7 @@ document.querySelector("header").after(Object.assign(el("nav",{id:"subnav"}),{})
 const TABS2=[["ov","Overview"],["arch","Architecture"],["res","Resources"],["sec","Security & IAM"]];S.atab="ov";
 function setTab(t){S.atab=t;$("#app").classList.toggle("av",t!=="arch");if(t==="arch"&&S.needFit){S.needFit=false;requestAnimationFrame(()=>fit())}$("#subnav").replaceChildren(...TABS2.map(([k,l])=>el("button",{class:S.atab===k?"on":"",onclick:()=>setTab(k)},l)));renderAws()}
 const lbl=n=>S.types[n.type]?.label||n.type,cfg=n=>n.attrs.instance_type||n.attrs.instance_class||n.attrs.cidr_block||n.attrs.bucket||n.attrs.engine||"–";
-const trow=(n,i)=>`<tr class="r" style="--i:${i}"><td>${n.name}</td><td>${lbl(n)}</td><td>${S.g.settings.region||""}</td><td><span class="st ${sevOf(S.an,n.id)}">${LBL[sevOf(S.an,n.id)]}</span></td><td>${cfg(n)}</td></tr>`;
+const trow=(n,i)=>`<tr class="r" style="--i:${i}"><td>${n.name}</td><td>${lbl(n)}</td><td>${S.g.settings.region||""}</td><td><span class="st ${sevOf(S.an,n.id)}">${LBL[sevOf(S.an,n.id)]}</span></td><td>${cfg(n)}${n.type==="aws_instance"?` <button class="lnk" data-srv="${n.name}">Server ›</button>`:""}</td></tr>`;
 const tbl=ns=>`<table class="t"><tr><th>Resource</th><th>Service</th><th>Region</th><th>Status</th><th>Config</th></tr>${ns.map(trow).join("")||'<tr><td colspan=5>Nothing here yet. Add resources on the Architecture tab.</td></tr>'}</table>`;
 function renderAws(){
   const v=$("#awsview");if(!v||!S.g||S.atab==="arch")return;
@@ -50,7 +50,7 @@ function renderAws(){
   const ok=ns.length?Math.round(100*ns.filter(n=>sevOf(S.an,n.id)==="ok").length/ns.length):100,reg=S.g.settings.region||"–";
   const byType={};ns.forEach(n=>byType[lbl(n)]=(byType[lbl(n)]||0)+1);const mx=Math.max(1,...Object.values(byType));
   const stat=(l,n,c="")=>`<div class="ac ${c}"><h4>${l}</h4><div class="n">${n}</div></div>`;
-  if(S.atab==="res")v.innerHTML=`<div class="ac">${tbl(ns)}</div>`;
+  if(S.atab==="res"){v.innerHTML=`<div class="ac">${tbl(ns)}</div>`;v.querySelectorAll("[data-srv]").forEach(b=>b.onclick=()=>serversView(S.pid,b.dataset.srv));}
   else if(S.atab==="sec"){const sn=ns.filter(n=>/security_group|iam/.test(n.type));v.innerHTML=`<div class="ag">${stat("Security groups",cnt(S.g,"aws_security_group"))}${stat("IAM resources",ns.filter(n=>/iam/.test(n.type)).length)}${stat("Errors",bad,bad?"bad":"")}${stat("Warnings",is.length-bad)}</div><div class="ac" style="margin-top:14px"><h4>Security & IAM resources</h4>${tbl(sn)}</div><div class="ac fd" style="margin-top:14px"><h4>Findings</h4>${is.length?"":"No findings."}</div>`;feed(v.querySelector(".fd"),is)}
   else{v.innerHTML=`<div class="ag"><div class="ac w2"><h4>Infrastructure health · ${S.g.project?.name||""}</h4><div class="n">${ok}%</div><div style="color:var(--dim);font-size:12px;margin-bottom:10px">of resources pass validation</div>${Object.entries(byType).sort((a,b)=>b[1]-a[1]).slice(0,6).map(([k,c])=>`<div style="font-size:12px">${k} · ${c}</div><div class="hb"><i style="width:${c/mx*100}%"></i></div>`).join("")||'<div style="color:var(--dim)">No resources yet.</div>'}</div>
   <div class="ac w2"><div class="ag" style="grid-template-columns:1fr 1fr">${stat("EC2 instances",cnt(S.g,"aws_instance"))}${stat("S3 buckets",cnt(S.g,"aws_s3_bucket"))}${stat("Resources",ns.length)}${stat("Critical issues",bad,bad?"bad":"")}</div></div>

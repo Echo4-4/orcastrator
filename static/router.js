@@ -3,7 +3,7 @@
    when a view opens, and opens the right view for the address on load, Back/Forward and refresh.
    The server answers each of these paths with the same page (see PAGE in orca/server.py). */
 (() => {
-  const AWS_TABS = ["ov", "arch", "res", "sec"], TITLES = { aws: "AWS", azure: "Azure", gcp: "Google Cloud", orca: "Orca", loom: "Loom" };
+  const AWS_TABS = ["ov", "arch", "res", "sec"], TITLES = { aws: "AWS", azure: "Azure", gcp: "Google Cloud", orca: "Orca", loom: "Loom", servers: "Servers" };
   let quiet = 0;                                   // > 0 while an address is being applied: don't write history
   const here = () => location.pathname.replace(/\/+$/, "") || "/";
   const on = id => { const e = document.getElementById(id); return !!e && e.classList.contains("on"); };
@@ -24,6 +24,7 @@
   after("openProject", () => go("/" + prov() + "/" + S.pid + "/" + (S.atab || "ov")));
   after("setTab", t => { if (on("app") && S.pid) go("/" + prov() + "/" + S.pid + "/" + t); });
   after("orcaView", () => go("/orca"));
+  after("serversView", () => go(srvPath()));
   after("loomView", () => go("/loom/" + (typeof loomApp === "object" && loomApp ? loomApp.cur() : "")));
   window.orcaRoute = (sec, sub) => { if (sec === "loom" && on("loomv")) go("/loom/" + sub); };
 
@@ -33,6 +34,7 @@
     try {
       if (!sec) await goHome();
       else if (sec === "orca") await orcaView();
+      else if (sec === "servers") await serversView(a, b);
       else if (sec === "loom") await loomView(["diff", "graph", "tree", "reflog", "compare"].includes(a) ? a : undefined);
       else if (sec === "aws") {
         if (!a) await hub(S.schemas.aws);

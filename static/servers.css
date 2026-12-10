@@ -1,0 +1,26 @@
+/* Servers page. Uses Orcastrator's own tokens, so the Light/Dark switch restyles it with everything else. */
+#serversv{background:var(--hb,var(--abyss));color:var(--ht,var(--text));flex-direction:column}
+#serversv.on{display:flex}
+#serversbody{flex:1;min-height:0;overflow:auto;padding:26px 30px 60px}
+.sv-wrap{max-width:1180px;margin:0 auto}
+.sv-top{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.sv-h{margin:0;font-size:28px}
+.sv-sub{margin:6px 0 18px;font-size:13px}.sv-sub a{color:var(--ha,var(--sonar))}
+.sv-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:16px;margin-bottom:16px;align-items:start}
+#serversv .ac label{display:block;font-size:12px;color:var(--hd,var(--dim));margin:0 0 12px}
+#serversv .ac label input{display:block;width:100%;margin-top:5px;padding:8px 10px;border-radius:8px;border:1px solid var(--hl,var(--edge));background:var(--hb,var(--abyss));color:var(--ht,var(--text))}
+#serversv .mono,#serversv .t .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px}
+.sv-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:6px 0 10px}.sv-row input{flex:1;min-width:200px;padding:9px 11px;border-radius:8px;border:1px solid var(--hl,var(--edge));background:var(--hb,var(--abyss));color:var(--ht,var(--text))}
+.sv-chk{min-height:22px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}.sv-fine{font-size:12px;margin:10px 0 0;line-height:1.5}
+.sv-d{font-size:14px;margin-bottom:8px}.sv-note{margin-bottom:16px;border-color:#e3b34166}
+.sv-out{background:var(--hb,var(--abyss));border:1px solid var(--hl,var(--edge));border-radius:10px;padding:11px 13px;margin:10px 0;
+  font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;max-height:340px;min-height:70px;overflow:auto;white-space:pre-wrap;word-break:break-word}
+.sv-out .ln.cmd{color:var(--ha,var(--sonar))}.sv-out .ln.err{color:#ff7b72}.sv-out .ln.info{color:var(--hd,var(--dim))}
+.sv-chips{display:flex;gap:7px;flex-wrap:wrap;margin:4px 0 8px}.chip{border-radius:99px;padding:3px 11px;font-size:12px}
+.sv-ssh code{padding:4px 9px;border-radius:7px;background:var(--hb,var(--abyss));border:1px solid var(--hl,var(--edge));word-break:break-all}
+.sv-pre{white-space:pre-wrap;margin:8px 0 0;padding:8px 10px;border-radius:8px;background:var(--hb,var(--abyss));border:1px solid var(--hl,var(--edge));font-size:12px}
+[data-theme=light] .sv-out .ln.err{color:#b4231f}
+.lnk{background:none;border:0;color:var(--ha,var(--sonar));padding:0 4px;font-size:12px;cursor:pointer}.lnk:hover{text-decoration:underline;background:none}
+#serversv button.primary{background:var(--ha);border-color:var(--ha);color:#fff;font-weight:600}
+#serversv button.primary:hover{filter:brightness(1.1)}
+#serversv button:disabled{opacity:.5;cursor:default}
+.sv-wrap>.sv-h{margin-bottom:16px}

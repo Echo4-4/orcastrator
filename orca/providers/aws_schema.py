@@ -168,6 +168,9 @@ TYPES = [
             A("associate_public_ip_address", "bool", "Public IP", default=False, tf_default=False),
             A("root_volume_size", "int", "Root volume (GiB)", virtual=True, default=20, min=8, max=16384),
             A("imdsv2", "bool", "Require IMDSv2", virtual=True, default=True),
+            A("install_docker", "bool", "Install Docker on first boot", virtual=True, default=False,
+              help="Adds a startup script that installs and starts Docker. It runs once, when the instance is first created. "
+                   "Ignored if you write your own user data below."),
             A("user_data", "text", "User data script"),
             TAGS,
         ],
