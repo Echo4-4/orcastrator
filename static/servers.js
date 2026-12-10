@@ -81,13 +81,18 @@ async function srvDetail(body, pid, name) {
     <div class="sv-grid">
       <div class="ac"><h4>Connection</h4>
         <label>Login user<input id="sv-user" value="${srvEsc(s.user)}" spellcheck="false"></label>
-        <label>Key file (full path on this computer)<input id="sv-key" value="${srvEsc(s.key)}" placeholder="/home/you/.ssh/${srvEsc(s.key_name || "my-key")}.pem" spellcheck="false"></label>
+        <div class="sv-keybox" id="sv-drop"><div class="sv-keyh">Key file <span class="mut">(the .pem you downloaded from AWS)</span></div>
+          <div class="sv-row"><button class="primary" id="sv-pick" type="button">Choose key file…</button>
+            <input type="file" id="sv-file" accept=".pem,.key,.cer,text/plain,application/x-pem-file" hidden>
+            <span class="mut" id="sv-keystat">${s.key ? "Using " + srvEsc(s.key) : "or drop the file here"}</span>${s.key_uploaded ? '<button type="button" id="sv-forget">Remove saved copy</button>' : ""}</div>
+          <details class="sv-path"${s.key && !s.key_uploaded && !s.key_made ? " open" : ""}><summary class="mut">Use a file by its path instead</summary>
+            <input id="sv-key" value="${srvEsc(s.key)}" placeholder="/home/you/.ssh/${srvEsc(s.key_name || "my-key")}.pem" spellcheck="false"></details></div>
         ${s.key_made ? `<div class="sv-made">Orcastrator made this key pair when the server was created. The private key stays on this computer.
           <button id="sv-dlkey">Download .pem</button></div>` : ""}
         <label>Address override <span class="mut">(optional; otherwise the instance's public IP)</span><input id="sv-host" value="${srvEsc(s.host_override)}" placeholder="${srvEsc(s.ip || "203.0.113.10")}" spellcheck="false"></label>
         <div class="sv-row"><button id="sv-save">Save</button><button class="primary" id="sv-test">Test connection</button></div>
         <div id="sv-chk" class="sv-chk"></div>
-        <p class="mut sv-fine">Amazon Linux logs in as <b>ec2-user</b>, Ubuntu as <b>ubuntu</b>. The key file is handed to ssh by path; Orcastrator never reads or stores its contents.
+        <p class="mut sv-fine">Amazon Linux logs in as <b>ec2-user</b>, Ubuntu as <b>ubuntu</b>. A key you choose with the button is copied to a private folder on this computer (owner-only, kept until you remove it); a key given by path is only handed to ssh and never copied.
           The security group must allow port 22 from your address.</p></div>
       <div class="ac"><h4>Docker</h4>
         <div id="sv-dstate" class="sv-d">Not checked yet. Press Test connection.</div>
@@ -118,6 +123,35 @@ async function srvDetail(body, pid, name) {
       toast("Saved to your downloads. Keep it private: chmod 600 on Mac/Linux.");
     } catch (e) { fail(e); }
   };
+  const useKey = async file => {
+    const st = q("sv-keystat");
+    try {
+      if (!file) return;
+      if (file.size > 64 * 1024) throw new Error("That file is too big to be a key.");
+      st.textContent = "Saving…";
+      s = (await api("POST", base + "/key-upload", { filename: file.name, content: await file.text() })).server;
+      q("sv-key").value = s.key; q("sv-sshline").textContent = sshLine();
+      st.textContent = `Using ${file.name}, saved as ${s.key}`;
+      toast("Key saved. Press Test connection.");
+      if (!q("sv-forget")) { const b = document.createElement("button"); b.type = "button"; b.id = "sv-forget"; b.textContent = "Remove saved copy"; st.after(b); b.onclick = forget; }
+    } catch (e) { st.textContent = s.key ? "Using " + s.key : "or drop the file here"; fail(e); }
+    q("sv-file").value = "";
+  };
+  const forget = async () => {
+    if (!confirm("Delete the copy of this key that Orcastrator saved? Your original file is not touched.")) return;
+    try {
+      s = (await api("POST", base + "/key-forget")).server;
+      q("sv-key").value = s.key; q("sv-sshline").textContent = sshLine();
+      q("sv-keystat").textContent = s.key ? "Using " + s.key : "or drop the file here"; q("sv-forget")?.remove();
+    } catch (e) { fail(e); }
+  };
+  q("sv-pick").onclick = () => q("sv-file").click();
+  q("sv-file").onchange = e => useKey(e.target.files[0]);
+  if (q("sv-forget")) q("sv-forget").onclick = forget;
+  const drop = q("sv-drop");
+  drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
+  drop.ondragleave = () => drop.classList.remove("over");
+  drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); useKey(e.dataTransfer.files[0]); };
   const save = async () => {
     s = (await api("POST", base + "/settings", { user: q("sv-user").value, key: q("sv-key").value, host: q("sv-host").value })).server;
     q("sv-sshline").textContent = sshLine();

@@ -42,10 +42,13 @@ document.querySelector("header").after(Object.assign(el("nav",{id:"subnav"}),{})
 const TABS2=[["ov","Overview"],["arch","Architecture"],["res","Resources"],["sec","Security & IAM"]];S.atab="ov";
 function setTab(t){S.atab=t;$("#app").classList.toggle("av",t!=="arch");if(t==="arch"&&S.needFit){S.needFit=false;requestAnimationFrame(()=>fit())}$("#subnav").replaceChildren(...TABS2.map(([k,l])=>el("button",{class:S.atab===k?"on":"",onclick:()=>setTab(k)},l)));renderAws()}
 const lbl=n=>S.types[n.type]?.label||n.type,cfg=n=>n.attrs.instance_type||n.attrs.instance_class||n.attrs.cidr_block||n.attrs.bucket||n.attrs.engine||"–";
-const trow=(n,i)=>`<tr class="r" style="--i:${i}"><td>${n.name}</td><td>${lbl(n)}</td><td>${S.g.settings.region||""}</td><td><span class="st ${sevOf(S.an,n.id)}">${LBL[sevOf(S.an,n.id)]}</span></td><td>${cfg(n)}${n.type==="aws_instance"?` <button class="lnk" data-srv="${n.name}">Server ›</button>`:""}</td></tr>`;
+const trow=(n,i)=>`<tr class="r${n.type==="aws_security_group"?" clk":""}" style="--i:${i}"${n.type==="aws_security_group"?` data-sg="${n.id}" title="Click to view this security group's settings"`:""}><td>${n.name}</td><td>${lbl(n)}</td><td>${S.g.settings.region||""}</td><td><span class="st ${sevOf(S.an,n.id)}">${LBL[sevOf(S.an,n.id)]}</span></td><td>${cfg(n)}${n.type==="aws_instance"?` <button class="lnk" data-srv="${n.name}">Server ›</button>`:""}</td></tr>`;
 const tbl=ns=>`<table class="t"><tr><th>Resource</th><th>Service</th><th>Region</th><th>Status</th><th>Config</th></tr>${ns.map(trow).join("")||'<tr><td colspan=5>Nothing here yet. Add resources on the Architecture tab.</td></tr>'}</table>`;
 function renderAws(){
   const v=$("#awsview");if(!v||!S.g||S.atab==="arch")return;
+  try{renderAws0(v)}finally{v.querySelectorAll("[data-sg]").forEach(r=>r.onclick=()=>sgPanel(r.dataset.sg))}
+}
+function renderAws0(v){
   const ns=S.g.nodes.filter(n=>!String(n.type).startsWith("orca_")),is=S.an?.issues||[],bad=is.filter(i=>i.sev==="error").length;
   const ok=ns.length?Math.round(100*ns.filter(n=>sevOf(S.an,n.id)==="ok").length/ns.length):100,reg=S.g.settings.region||"–";
   const byType={};ns.forEach(n=>byType[lbl(n)]=(byType[lbl(n)]||0)+1);const mx=Math.max(1,...Object.values(byType));
@@ -84,3 +87,44 @@ hub=async function(){
 };
 newProjectDialog=()=>hub();
 $("#newp").onclick=()=>hub();
+
+/* ---- Security group settings: click a group on Resources or Security & IAM ---- */
+const escH=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function sgPanel(id){
+  const n=S.g&&S.g.nodes.find(x=>x.id===id);if(!n)return;
+  closeSg();
+  const nm=i=>{const o=S.g.nodes.find(x=>x.id===i);return o?o.name:"(removed)"};
+  const a=n.attrs||{};
+  const vpcE=S.g.edges.find(e=>e.to===n.id&&e.port==="vpc"),vpc=vpcE?nm(vpcE.from):"–";
+  const ing=a.ingress||[],eg=a.egress||defaultOf(n,"egress")||[];
+  const proto=r=>{const p=r.protocol||"tcp";return p==="-1"?"All":p.toUpperCase()};
+  const ports=r=>(r.protocol||"tcp")==="-1"?"All":r.protocol==="icmp"?"ICMP":Number(r.from_port)===Number(r.to_port)?String(r.from_port??"–"):`${r.from_port??"–"}–${r.to_port??"–"}`;
+  const src=r=>r.sg?`Group <b>${escH(nm(r.sg))}</b>`:escH(r.cidr||"–");
+  const wide=(r,out)=>!out&&!r.sg&&/^(0\.0\.0\.0\/0|::\/0)$/.test(r.cidr||"")&&![80,443].includes(Number(r.from_port))||false;
+  const rules=(rs,out)=>rs.length?`<table class="t"><tr><th>Description</th><th>Protocol</th><th>Port</th><th>${out?"Destination":"Source"}</th></tr>${rs.map(r=>`<tr><td>${escH(r.description||"–")}</td><td>${proto(r)}</td><td class="mono">${ports(r)}</td><td class="mono">${src(r)}${wide(r,out)?' <span class="st wn">open to the internet</span>':""}</td></tr>`).join("")}</table>`:`<div class="mut">${out?"No outbound rules: all outbound traffic is blocked.":"No inbound rules: nothing can reach resources in this group."}</div>`;
+  const users=S.g.edges.filter(e=>e.from===n.id&&e.port==="security_groups").map(e=>S.g.nodes.find(x=>x.id===e.to)).filter(Boolean);
+  const issues=(S.an?.issues||[]).filter(i=>i.node===n.id);
+  const tags=Object.entries(a.tags||{});
+  const sev=sevOf(S.an,n.id);
+  const kv=(k,v)=>`<div class="kvr"><span>${k}</span><b>${v}</b></div>`;
+  const box=H(`<div id="sgov"><aside class="sgd" role="dialog" aria-label="Security group settings">
+    <div class="sgh"><img src="${iconUrl(iconFor(n))}" width="32" height="32" alt=""><div><h3>${escH(n.name)}</h3><div class="mut mono">aws_security_group.${escH(n.name)}</div></div><span class="st ${sev}">${LBL[sev]}</span><button class="x" id="sgx" title="Close">×</button></div>
+    <div class="sgb">
+      <h4>Settings</h4>
+      ${kv("Group name",escH(a.name||defaultOf(n,"name")||"–"))}${kv("Description",escH(a.description||"–"))}${kv("VPC",escH(vpc))}${kv("Region",escH(S.g.settings.region||"–"))}
+      <h4>Inbound rules <small>${ing.length}</small></h4>${rules(ing,false)}
+      <h4>Outbound rules <small>${eg.length}</small></h4>${rules(eg,true)}
+      <h4>Attached to <small>${users.length}</small></h4>
+      ${users.length?users.map(u=>`<div class="kvr"><span>${escH(lbl(u))}</span><b>${escH(u.name)}${u.type==="aws_instance"?` <button class="lnk" data-srv2="${escH(u.name)}">Server ›</button>`:""}</b></div>`).join(""):'<div class="mut">Not attached to anything yet. Drag its blue dot onto an EC2 instance or load balancer on the Architecture tab.</div>'}
+      ${tags.length?`<h4>Tags</h4>${tags.map(([k,v])=>kv(escH(k),escH(v))).join("")}`:""}
+      ${issues.length?`<h4>Issues</h4>${issues.map(i=>`<div class="issue ${i.sev}">${escH(i.msg)}</div>`).join("")}`:""}
+    </div>
+    <div class="sgf"><button class="primary" id="sged">Edit in diagram</button><button id="sgc">Close</button></div></aside></div>`);
+  box.onclick=e=>{if(e.target===box)closeSg()};
+  box.querySelector("#sgx").onclick=box.querySelector("#sgc").onclick=closeSg;
+  box.querySelector("#sged").onclick=()=>{closeSg();S.sel=n.id;S.tab="inspect";setTab("arch");render()};
+  box.querySelectorAll("[data-srv2]").forEach(b=>b.onclick=()=>{closeSg();serversView(S.pid,b.dataset.srv2)});
+  document.body.append(box);box.querySelector("#sgx").focus();
+}
+function closeSg(){document.getElementById("sgov")?.remove()}
+addEventListener("keydown",e=>{if(e.key==="Escape")closeSg()});

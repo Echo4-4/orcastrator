@@ -14,6 +14,7 @@ const LOOM_HTML = `<div class="wrap" id="wrap"><div class="bgfx"></div><div clas
 </header>
 <main>
 <aside class="panel">
+<h3 class="dkh"><i class="dot" style="--c:#22b8c7"></i>Docker projects<button class="btn ghost mini" id="dkr" title="Scan again">↻</button></h3><div id="dklist"><div class="dim">Looking for Dockerfiles and compose files…</div></div>
 <h3><i class="dot"></i>Branches</h3><div id="branches"></div>
 <form class="row" id="nbf"><input id="nb" placeholder="new-branch"><button class="btn">+</button></form>
 <h3><i class="dot" style="--c:var(--ac2)"></i>Files</h3><div id="files"></div>
@@ -211,6 +212,33 @@ async function loomBuild() {
   $("#nbf").onsubmit=e=>{e.preventDefault();const v=$("#nb").value.trim();if(v){act("new_branch",{branch:v});$("#nb").value=""}};
   $("#cmdf").onsubmit=e=>{e.preventDefault();const v=$("#cmd").value.trim();if(v){act("raw",{cmd:v});$("#cmd").value=""}};
 
+  /* ---- Docker projects: found automatically (running Compose stacks + a scan of your home folder) ---- */
+  let dkAt=0,dkBusy=false;
+  async function dockerScan(force){
+    if(dkBusy||(!force&&Date.now()-dkAt<60000))return;
+    dkBusy=true;const box=$("#dklist");if(force||!box.querySelector("[data-dk]"))box.innerHTML='<div class="dim">Scanning…</div>';
+    try{
+      const j=await post("docker_projects",{});dkAt=Date.now();
+      const ps=j.projects||[];
+      box.innerHTML=ps.map((p,i)=>'<div class="it dk'+(p.path===path?" on":"")+'" data-dk="'+i+'" title="'+esc(p.path+"\n"+p.files.join(", "))+'">'
+        +'<span class="fn">'+esc(p.name)+'</span><span class="dkt">'+p.kinds.map(k=>k==="Compose"?"compose":"docker").join(" · ")+'</span>'
+        +(p.total?'<span class="dkt '+(p.running?"up":"")+'">'+p.running+"/"+p.total+" up</span>":"")
+        +(p.repo?'<span class="dkt">⎇ '+esc(p.branch||"—")+(p.changed?" ~"+p.changed:"")+"</span>":'<button class="mini" data-dki="'+i+'" title="Run git init here, then open it">track</button>')+"</div>").join("")
+        ||'<div class="dim">No Docker projects found'+(j.docker?"":" (Docker is not running or not installed)")+'.</div>';
+      if(j.truncated)box.insertAdjacentHTML("beforeend",'<div class="dim">Scan stopped early. Open a folder to add it.</div>');
+      box._ps=ps;
+    }catch(e){box.innerHTML='<div class="dim">'+esc(e.message||e)+"</div>"}
+    dkBusy=false;
+  }
+  $("#dklist").onclick=async e=>{
+    const box=$("#dklist"),ps=box._ps||[];
+    const ini=e.target.closest("[data-dki]"),row=e.target.closest("[data-dk]");
+    const p=ps[+(ini?ini.dataset.dki:row&&row.dataset.dk)];if(!p)return;
+    if(ini){e.stopPropagation();path=p.path;const r=await git("init");const bad=r.exit_code;if(!bad){path=p.path}toast_("init "+p.name,bad?r.stderr:"Now a git repo. Review the files, then commit.");if(bad)return}
+    path=p.path;rmap=null;LS.set("Path",path);$("#path").value=path;await refresh();setTab("tree");dkAt=0;dockerScan(true);
+  };
+  $("#dkr").onclick=()=>dockerScan(true);
+  const toast_=(a,m)=>{try{toast(m)}catch{}};
   let lastLog,prevSig=null,prevAB;
   const GL={status:"◉",add:"＋",commit:"●",push:"↑",pull:"↓",fetch:"⇣",stash:"▤",switch:"⎇",branch:"⎇",log:"≡",diff:"±",reset:"↺",init:"✦"};
   const flash=(c,ms)=>{W.classList.remove(c);void W.offsetWidth;W.classList.add(c);setTimeout(()=>W.classList.remove(c),ms)};
@@ -512,7 +540,7 @@ async function loomBuild() {
     T2 = setInterval(() => { on() ? refresh() : clearInterval(T2); }, 8000);
   }
   return { open(want) {
-    timers(); pill(); refresh();
+    timers(); pill(); refresh(); dockerScan();
     if (want) setTab(want);
     else if (first && path) setTab("tree");
     first = false;

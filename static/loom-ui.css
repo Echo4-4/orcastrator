@@ -155,3 +155,9 @@ footer.sync{background:color-mix(in srgb,var(--add) 10%,var(--panel))}
 .hr form .pick,.cmp .pick{flex:none}
 
 @media(max-width:1000px){main{grid-template-columns:1fr;overflow:auto}.wrap{overflow:auto}}
+/* Docker projects list */
+#dklist{max-height:190px;overflow:auto;margin-bottom:6px}
+.it.dk{flex-wrap:wrap;gap:4px 8px}.it.dk .fn{flex:1 1 100%}
+.dkt{font:11px var(--mono);color:var(--dim)}.dkt.up{color:var(--add)}
+h3 .mini{margin-left:auto}
+.dkh{display:flex;align-items:center}.dkh .mini{width:22px}.it.dk .mini{width:auto;padding:0 6px;font:11px var(--mono)}

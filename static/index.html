@@ -205,7 +205,7 @@ h5.sh{margin:20px 0 10px;font-size:12px;color:var(--faint);letter-spacing:.8px;t
   </div>
 </div>
 <div id="hub" class="view"><div class="hub-in" id="hubin"></div></div>
-<div id="orcav" class="view"><div class="orcabar"><button id="orcahome">⌂ Home</button><h2>Orca <span style="color:var(--dim);font-weight:400;font-size:13px">Docker control panel</span></h2><span id="orcapill" class="pill">…</span><span class="sp"></span><span id="orcath"></span><button id="orcatab" hidden>Open in new tab</button><button id="orcastop" hidden>Stop Orca</button></div><div class="orcabody" id="orcabody"></div></div>
+<div id="orcav" class="view"><div class="orcabar"><button id="orcahome">⌂ Home</button><h2>Orca <span style="color:var(--dim);font-weight:400;font-size:13px">Docker control panel</span></h2><span id="orcapill" class="pill">…</span><span class="sp"></span><button id="orcasrv" title="Open the Servers page (EC2 over SSH)">Servers ›</button><span id="orcath"></span><button id="orcatab" hidden>Open in new tab</button><button id="orcastop" hidden>Stop Orca</button></div><div class="orcabody" id="orcabody"></div></div>
 <div id="loomv" class="view"><div class="orcabar"><button id="loomhome">⌂ Home</button><h2><img class="cl" src="/static/icons/loom/logo.svg" alt="">Loom <span style="color:var(--dim);font-weight:400;font-size:13px">Git &amp; GitHub</span></h2><span id="loompill" class="pill">no repo</span><span class="sp"></span><span id="loomth"></span></div><div id="loomhost"></div></div>
 <div id="serversv" class="view"><div class="orcabar"><button id="serverhome">⌂ Home</button><h2>Servers <span style="color:var(--dim);font-weight:400;font-size:13px">EC2 over SSH</span></h2><span id="serverspill" class="pill">…</span><span class="sp"></span><span id="serversth"></span></div><div id="serversbody"></div></div>
 <div id="app" class="view">
@@ -996,6 +996,8 @@ async function orcaView(){
   show("orcav");clearInterval(orcaTimer);orcaFrame=null;
   const body=$("#orcabody"),pill=$("#orcapill"),tab=$("#orcatab"),stop=$("#orcastop");
   $("#orcahome").onclick=goHome;
+  const srvBtn=$("#orcasrv");srvBtn.onclick=()=>serversView();srvBtn.textContent="Servers ›";
+  api("GET","/servers").then(r=>{const k=(r.servers||[]).length;if(k)srvBtn.textContent=`Servers · ${k} ›`}).catch(()=>{});
   if(typeof tsw==="function")$("#orcath").replaceChildren(tsw());
   const curTheme=()=>document.documentElement.dataset.theme||"dark";
   const sendTheme=()=>{const f=$("#orcabody iframe");if(f&&f.contentWindow&&orcaFrame){try{f.contentWindow.postMessage({orcaTheme:curTheme()},new URL(orcaFrame).origin)}catch(x){}}};

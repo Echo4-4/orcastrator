@@ -24,15 +24,35 @@ the "Server ›" link on the instance's row in the project's Resources tab).
    either tick **Create a new SSH key pair** (Orcastrator makes it on this computer with `ssh-keygen`; AWS and your Terraform files
    only ever get the public half, and the private `.pem` is kept in `~/.orcastrator/keys`) or type the name of a key pair you
    already have in AWS. Make sure the security group allows **port 22 from your address**, then Plan and Apply.
-2. Open the server page. A key Orcastrator made is filled in for you (and has a **Download .pem** button). For your own key, type the
-   path of the `.pem` on this computer (it is only handed to ssh by path, never read or stored),
-   press **Test connection**, then **Install Docker** if it isn't there yet (also works on instances created without the option).
+2. Open the server page. A key Orcastrator made is filled in for you (and has a **Download .pem** button). For your own key, press
+   **Choose key file…** (or drop the `.pem` on the box); Orcastrator keeps a private copy in `~/.orcastrator/keys`
+   (folder 700, file 600) that **Remove saved copy** deletes. You can still use a file by its path instead ("Use a file by its path
+   instead"): then it is only handed to ssh and never copied. Press **Test connection**, then **Install Docker** if it isn't there yet (also works on instances created without the option).
 3. Run Docker commands in the **Console** (each runs over ssh on the server), or press **Add to Orca** to manage the server's
    containers, images and volumes from the Orca page like any other host.
 
 Notes: the console is one command at a time, not a full terminal (a copyable `ssh` line is shown for that). The address comes from the
 project's terraform.tfstate, so it changes if the instance is stopped and started without an Elastic IP; Orca's saved host
 must then be re-added. Needs the system `ssh` program. Code: orca/servers.py, static/servers.js, static/servers.css.
+
+## Security group settings
+
+On a project's **Security & IAM** tab (and the **Resources** tab), click any security group row to open its settings in a side
+panel: group name, description, VPC, region, inbound and outbound rules (protocol, port, source or destination), the resources it
+is attached to (EC2 rows link on to their Servers page), tags and any issues. Inbound rules open to 0.0.0.0/0 on ports other than
+80 and 443 are marked "open to the internet". **Edit in diagram** jumps to the group in the Architecture tab. Esc or clicking
+outside the panel closes it. Code: static/dash.js (`sgPanel`), static/dash.css.
+
+## Servers shortcut inside Orca
+
+The Orca page's top bar has a **Servers ›** button (with the number of servers) that opens the Servers page, so you can go
+from the containers to the EC2 instance they run on without returning to the dashboard. Back returns to Orca.
+
+### Choosing a key file
+
+The picker uploads the file to Orcastrator on your own computer, because a browser never reveals a chosen file's real location.
+It accepts unencrypted private keys only (a public key or a passphrase-protected key is refused with a message), up to 64 KB.
+The copy is `~/.orcastrator/keys/uploaded-<project>-<server>.pem`; the key never goes into Terraform files or state.
 
 ## Page addresses
 
@@ -49,6 +69,19 @@ Every page has its own address, so refresh, Back/Forward, bookmarks and shared l
 The server answers each of these with the same single page (PAGE in orca/server.py) and static/router.js shows the
 matching view. It stays on the standard library; no web framework is needed for this. Azure and GCP (coming soon)
 send you back to the dashboard.
+
+## Docker projects in Loom
+
+When Loom opens it looks for Docker projects by itself and lists them under **Docker projects** (left column; ↻ scans again):
+
+- folders of Compose stacks Docker already knows about, running or stopped, with how many containers are up (the stacks you start
+  in Orca show up this way when they were started from a folder), and
+- a bounded scan of your home folder (4 levels deep, about 4 seconds, skipping hidden folders, node_modules and virtualenvs)
+  for `Dockerfile`, `*.dockerfile` and `docker-compose.yml` / `compose.yml` files.
+
+Files nested in a git repo are grouped under that repo. Click a project to open it in Loom. A folder that isn't a git repo yet has a
+**track** button, which runs `git init` there and opens it; nothing is changed until you press it. Code: `docker_projects` in
+orca/loom.py, static/loom.js.
 
 ## Orca (Docker panel) inside Orcastrator
 

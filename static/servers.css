@@ -25,3 +25,7 @@
 #serversv button:disabled{opacity:.5;cursor:default}
 .sv-wrap>.sv-h{margin-bottom:16px}
 .sv-made{font-size:12px;line-height:1.5;margin:-2px 0 12px;color:var(--hd,var(--dim))}.sv-made button{margin-left:6px;font-size:12px}
+
+.sv-keybox{border:1px dashed var(--hl,var(--edge));border-radius:10px;padding:12px;margin:0 0 12px}.sv-keybox.over{border-color:var(--ha,var(--sonar));background:color-mix(in srgb,var(--ha,var(--sonar)) 8%,transparent)}
+.sv-keyh{font-size:12px;margin-bottom:8px}.sv-keybox .sv-row{align-items:center;flex-wrap:wrap}.sv-keybox .mut{font-size:12px;word-break:break-all}
+.sv-path{margin-top:10px}.sv-path summary{cursor:pointer;font-size:12px}.sv-path input{display:block;width:100%;margin-top:8px;padding:8px 10px;border-radius:8px;border:1px solid var(--hl,var(--edge));background:var(--hb,var(--abyss));color:var(--ht,var(--text))}

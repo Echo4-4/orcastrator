@@ -503,6 +503,124 @@ def browse(b):
             "dirs": sorted(dirs, key=key), "files": sorted(files, key=key)}
 
 
+# ---- Docker projects -----------------------------------------------------------------------
+
+DOCKER_FILE = re.compile(r"(?i)^(dockerfile(\..+)?|.+\.dockerfile|(docker-)?compose(\..+)?\.ya?ml)$")
+SKIP_DIRS = {"node_modules", "venv", "env", "site-packages", "__pycache__", "dist", "build", "target", "vendor",
+             "library", "appdata", "applications", "orca-venv", "snap", "go", "cache"}
+SCAN_DEPTH, SCAN_SECONDS, SCAN_DIRS, SCAN_MAX = 4, 4.0, 6000, 150
+
+
+def compose_stacks():
+    """Compose projects Docker already knows about: {working dir: {stack, running, total}}. Empty if there is no docker."""
+    try:
+        p = subprocess.run(["docker", "ps", "-a", "--format",
+                            '{{.Label "com.docker.compose.project.working_dir"}}\t{{.Label "com.docker.compose.project"}}\t{{.State}}'],
+                           capture_output=True, text=True, timeout=8)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if p.returncode != 0:
+        return None
+    out = {}
+    for line in p.stdout.splitlines():
+        wd, _, rest = line.partition("\t")
+        stack, _, state = rest.partition("\t")
+        if not wd or not os.path.isdir(wd):
+            continue
+        e = out.setdefault(str(Path(wd).resolve()), {"stack": stack, "running": 0, "total": 0})
+        e["total"] += 1
+        e["running"] += state == "running"
+    return out
+
+
+def docker_projects(b):
+    """Find folders that hold a Dockerfile or compose file: those of running or stopped Compose stacks, plus a bounded
+    scan under the home folder (and any extra folders in b["roots"]). Nested files roll up to their git repo."""
+    home = Path.home()
+    roots = [home] + [Path(r).expanduser() for r in (b.get("roots") or []) if isinstance(r, str) and r.strip()]
+    found, seen, t0, visited, truncated = {}, set(), time.time(), 0, False
+
+    def project_of(d):
+        """The git repo root above d (not above home), else d itself."""
+        for a in [d, *d.parents]:
+            if (a / ".git").exists():
+                return a
+            if a == home or a.parent == a:
+                break
+        return d
+
+    def add(d, names):
+        root = project_of(d)
+        e = found.setdefault(str(root), {"files": []})
+        for n in names:
+            rel = str((d / n).relative_to(root)).replace("\\", "/")
+            if rel not in e["files"]:
+                e["files"].append(rel)
+
+    stacks = compose_stacks()
+    for wd in (stacks or {}):
+        d = Path(wd)
+        names = sorted(f.name for f in d.iterdir() if f.is_file() and DOCKER_FILE.match(f.name)) if d.is_dir() else []
+        add(d, names)
+        found.setdefault(str(project_of(d)), {"files": []})
+
+    queue = [(r, 0) for r in roots if r.is_dir()]
+    while queue:
+        d, depth = queue.pop(0)
+        if time.time() - t0 > SCAN_SECONDS or visited >= SCAN_DIRS or len(found) >= SCAN_MAX:
+            truncated = True
+            break
+        try:
+            key = str(d.resolve())
+            if key in seen:
+                continue
+            seen.add(key)
+            visited += 1
+            names, subs = [], []
+            with os.scandir(d) as it:
+                for e in it:
+                    if e.is_symlink():
+                        continue
+                    if e.is_file() and DOCKER_FILE.match(e.name):
+                        names.append(e.name)
+                    elif e.is_dir() and depth < SCAN_DEPTH and not e.name.startswith(".") and e.name.lower() not in SKIP_DIRS:
+                        subs.append(d / e.name)
+        except OSError:
+            continue
+        if names:
+            add(d, sorted(names))
+        queue.extend((x, depth + 1) for x in sorted(subs))
+
+    projects = []
+    for root, e in found.items():
+        r = Path(root)
+        kinds = sorted({"Compose" if re.search(r"(?i)compose", Path(f).name) else "Dockerfile" for f in e["files"]})
+        item = {"path": root, "name": r.name or root, "kinds": kinds, "files": sorted(e["files"])[:8], "repo": (r / ".git").exists(),
+                "branch": "", "changed": 0, "stack": "", "running": 0, "total": 0}
+        if item["repo"]:
+            code, out, _ = git_quick(root)
+            if code == 0:
+                lines = out.splitlines()
+                item["changed"] = max(len(lines) - 1, 0)
+                m = re.match(r"^## (?:No commits yet on |Initial commit on )?(\S+?)(?:\.\.\.|$| )", lines[0]) if lines else None
+                item["branch"] = m.group(1) if m else ""
+        st = (stacks or {}).get(root) or next((v for k, v in (stacks or {}).items() if str(project_of(Path(k))) == root), None)
+        if st:
+            item.update(stack=st["stack"], running=st["running"], total=st["total"])
+        projects.append(item)
+    projects.sort(key=lambda x: (not x["running"], not x["repo"], x["name"].lower()))
+    return {"projects": projects, "docker": stacks is not None, "scanned": visited, "truncated": truncated}
+
+
+def git_quick(root):
+    try:
+        p = subprocess.run(["git", "status", "--porcelain=v1", "-b"], cwd=root, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=5, env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C"})
+        return p.returncode, p.stdout, p.stderr
+    except (OSError, subprocess.SubprocessError):
+        return 1, "", ""
+
+
 # route name -> handler, used by server.py
-HANDLERS = {"run": run, "file": read_file, "browse": browse, "remote": remote, "remote_graph": remote_graph,
+HANDLERS = {"docker_projects": docker_projects, "run": run, "file": read_file, "browse": browse, "remote": remote, "remote_graph": remote_graph,
             "remote_file": remote_file, "compare": compare, "compare_file": compare_file, "apply": apply}

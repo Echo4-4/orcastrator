@@ -121,3 +121,14 @@ header .tsw button{color:var(--dim)}
 [data-theme=light] .sb .nav:hover{background:#ffffff0d;border:0}
 [data-theme=light] .sb .nav.on,[data-theme=light] .sb .nav.on:hover{background:var(--ha);color:#fff}
 [data-theme=light] .sb .nav.lk:hover{background:none}
+
+/* security group settings drawer */
+tr.clk{cursor:pointer}tr.clk:hover td{background:color-mix(in srgb,var(--sonar,#8b6cff) 9%,transparent)}
+#sgov{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.45);display:flex;justify-content:flex-end}
+.sgd{width:min(560px,100%);height:100%;display:flex;flex-direction:column;background:var(--panel);border-left:1px solid var(--edge);color:var(--text);animation:sgin .2s both}
+@keyframes sgin{from{transform:translateX(30px);opacity:0}to{transform:none;opacity:1}}
+.sgh{display:flex;align-items:center;gap:12px;padding:16px 18px;border-bottom:1px solid var(--edge)}.sgh h3{margin:0;font-size:17px}.sgh>div{flex:1;min-width:0}.sgh .x{border:0;background:none;font-size:22px;line-height:1;color:var(--dim);cursor:pointer}
+.sgb{flex:1;overflow:auto;padding:4px 18px 18px}.sgb h4{margin:18px 0 8px;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--dim);font-weight:600}.sgb h4 small{font-weight:400;margin-left:6px}
+.sgb .kvr{display:flex;justify-content:space-between;gap:16px;padding:7px 0;border-bottom:1px solid var(--edge);font-size:13px}.sgb .kvr span{color:var(--dim)}.sgb .kvr b{font-weight:500;text-align:right;word-break:break-word}
+.sgb .t{width:100%}.sgb .t td,.sgb .t th{padding:7px 6px;font-size:12.5px;text-align:left}.sgb .mono{font-family:var(--mono,monospace)}
+.sgf{display:flex;gap:8px;padding:12px 18px;border-top:1px solid var(--edge)}

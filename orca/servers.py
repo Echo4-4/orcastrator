@@ -10,7 +10,7 @@ known_hosts rules), so no SSH library is needed:
     add_to_orca      saves the server as an SSH host in the Orca Docker panel
 
 Per-server choices (login user, key file, address override) live in ~/.orcastrator/servers.json.
-Private keys are only ever passed to ssh by path; their contents are never read, stored or sent to the browser.
+A key you type a path for is only passed to ssh by path; it is never read or copied. A key you choose with the file picker\nhas to be uploaded, so Orcastrator keeps one private copy in <data dir>/keys (folder 700, file 600) until you remove it.
 """
 import json
 import os
@@ -188,6 +188,54 @@ class Servers:
             raise KeyError("no key was made for this server")
         return f.name, f.read_bytes()
 
+    MAX_KEY = 64 * 1024
+
+    def upload_key(self, pid, name, filename, content):
+        """Keep a private key picked in the browser: <data dir>/keys/uploaded-<pid>-<name>.pem, mode 600, then use it."""
+        self.node(pid, name)
+        text = str(content or "").replace("\r\n", "\n").strip()
+        if not text:
+            raise ValueError("That file is empty.")
+        if len(text) > self.MAX_KEY:
+            raise ValueError("That file is too big to be a key.")
+        head = text.splitlines()[0]
+        if re.match(r"^(ssh-(rsa|ed25519|dss)|ecdsa-sha2-\S+) ", text) or "PUBLIC KEY" in head:
+            raise ValueError("That is a public key. Choose the private key (the .pem file you downloaded from AWS).")
+        if not (head.startswith("-----BEGIN") and "PRIVATE KEY-----" in head) or "-----END" not in text:
+            raise ValueError("That does not look like a private key. It should start with -----BEGIN ... PRIVATE KEY-----.")
+        if "ENCRYPTED" in head or "Proc-Type: 4,ENCRYPTED" in text:
+            raise ValueError("That key is protected by a passphrase, and ssh cannot ask for it here. Remove the passphrase or use ssh-agent.")
+        dest = self.root / "keys" / f"uploaded-{pid}-{name}.pem"
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            os.chmod(dest.parent, 0o700)
+        except OSError:
+            pass
+        tmp = dest.with_suffix(".tmp")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(text + "\n")
+        os.replace(tmp, dest)
+        try:
+            os.chmod(dest, 0o600)
+        except OSError:
+            pass
+        cur = self.settings(pid, name)
+        self.set_settings(pid, name, {"user": cur["user"], "key": str(dest), "host": cur["host"]})
+        return self.get(pid, name)
+
+    def forget_key(self, pid, name):
+        """Delete the copy made by upload_key and clear the saved key path."""
+        self.node(pid, name)
+        dest = self.root / "keys" / f"uploaded-{pid}-{name}.pem"
+        dest.unlink(missing_ok=True)
+        cur = self.settings(pid, name)
+        with self.lock:
+            data = self._all()
+            data[f"{pid}/{name}"] = {"user": cur["user"], "key": "", "host": cur["host"]}
+            self._save(data)
+        return self.get(pid, name)
+
     def _guess_key(self, key_name):
         if not key_name:
             return ""
@@ -215,6 +263,7 @@ class Servers:
             "ip": ip, "public_dns": at.get("public_dns") or "", "private_ip": at.get("private_ip") or "",
             "user": st["user"], "key": st["key"] or self._guess_key(key_name), "host_override": st["host"],
             "can_connect": bool(ip),
+            "key_uploaded": bool(st["key"]) and Path(st["key"]) == self.root / "keys" / f"uploaded-{pid}-{name}.pem",
         }
 
     def list(self):

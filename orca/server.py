@@ -311,6 +311,12 @@ def make_handler(app):
         fname, data = app.servers.key_file(pid, name)
         h.send_file(fname, data, "application/x-pem-file")
 
+    def srv_key_upload(h, q, b, pid, name):
+        h.send_json({"server": app.servers.upload_key(pid, name, b.get("filename"), b.get("content"))})
+
+    def srv_key_forget(h, q, b, pid, name):
+        h.send_json({"server": app.servers.forget_key(pid, name)})
+
     def srv_job(h, q, b):
         h.send_json({"job": app.servers.job(q.get("id", ""), int(q.get("since", 0)))})
 
@@ -349,7 +355,7 @@ def make_handler(app):
         (r"/api/servers", "GET", srv_list), (r"/api/servers/job", "GET", srv_job), (r"/api/servers/job/stop", "POST", srv_job_stop),
         (SP, "GET", srv_get), (SP + "/settings", "POST", srv_settings), (SP + "/check", "POST", srv_check),
         (SP + "/install-docker", "POST", srv_install), (SP + "/run", "POST", srv_run), (SP + "/orca", "POST", srv_orca),
-        (SP + "/key", "GET", srv_key),
+        (SP + "/key", "GET", srv_key), (SP + "/key-upload", "POST", srv_key_upload), (SP + "/key-forget", "POST", srv_key_forget),
         *[(f"/api/loom/{name}", "POST", loom_route(fn)) for name, fn in loom.HANDLERS.items()],
     ]
     return H
