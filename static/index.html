@@ -1,0 +1,1044 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orcastrator</title>
+<style>
+:root{
+  --abyss:#0a1217; --trench:#0f1a21; --panel:#14222b; --raise:#1a2c37;
+  --edge:#263b47; --edge2:#33505f; --text:#e8f1f4; --dim:#8aa3ae; --faint:#5d7782;
+  --sonar:#5cc8e0; --sonar-d:#1f6f80; --kelp:#6fd3a0; --amber:#e6b04a; --coral:#ff6f61;
+  --mono:ui-monospace,"JetBrains Mono","SF Mono",Menlo,Consolas,monospace;
+  --sans:"IBM Plex Sans","Segoe UI",system-ui,-apple-system,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--abyss);color:var(--text);font:13px/1.45 var(--sans)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{background:var(--raise);border:1px solid var(--edge);border-radius:6px;padding:5px 10px;cursor:pointer}
+button:hover{border-color:var(--sonar-d);background:#203544}
+button.primary{background:var(--sonar);color:#04181d;border-color:var(--sonar);font-weight:600}
+button.primary:hover{background:#7ad6ea}
+button.danger{color:var(--coral)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--sonar);outline-offset:1px}
+input,select,textarea{background:var(--abyss);border:1px solid var(--edge);border-radius:5px;padding:4px 7px;width:100%}
+textarea{font-family:var(--mono);font-size:12px;resize:vertical}
+input[type=checkbox]{width:auto}
+#app{display:grid;height:100%}
+header{display:flex;align-items:center;gap:10px;padding:0 12px;background:var(--trench);border-bottom:1px solid var(--edge)}
+.brand{display:flex;align-items:center;gap:8px;font-weight:700;letter-spacing:.2px;font-size:15px}
+.brand svg{width:26px;height:26px}
+header .sp{flex:1}
+header select{width:auto;max-width:200px}
+.pill{font-family:var(--mono);font-size:11px;padding:2px 8px;border-radius:99px;border:1px solid var(--edge);color:var(--dim)}
+.pill.ok{color:var(--kelp);border-color:#2b5a45}.pill.warn{color:var(--amber);border-color:#5d4a1f}.pill.err{color:var(--coral);border-color:#66312c}
+main{display:grid;grid-template-columns:200px 1fr 360px;min-height:0;position:relative}
+aside{background:var(--trench);overflow:auto;min-height:0}
+#palette{border-right:1px solid var(--edge);padding:8px}
+#side{border-left:1px solid var(--edge);display:flex;flex-direction:column;min-height:0}
+.cat{margin:10px 4px 4px;color:var(--faint);font-size:11px;display:flex;align-items:center;gap:6px}
+.cat img{width:16px;height:16px}
+.pal{display:flex;align-items:center;gap:8px;padding:5px 7px;border-radius:6px;cursor:grab;border:1px solid transparent}
+.pal:hover{background:var(--panel);border-color:var(--edge)}
+.pal img{width:24px;height:24px;flex:none}
+.pal .t{font-size:12.5px}
+#stage{position:relative;overflow:hidden;background:var(--abyss);touch-action:none;
+  background-image:radial-gradient(circle,#1c2f3a 1px,transparent 1.3px);background-size:24px 24px}
+#world{position:absolute;left:0;top:0;transform-origin:0 0}
+#edges{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none;z-index:5}
+.frame{position:absolute;border:1.5px solid var(--edge2);border-radius:8px;background:rgba(92,200,224,.035)}
+.frame.vpc{border-color:#8c4fff80;background:rgba(140,79,255,.045)}
+.frame.pub{border-color:#7aa11680;background:rgba(122,161,22,.05)}
+.frame.grp{border-color:color-mix(in srgb,var(--c,#5cc8e0) 55%,transparent);background:color-mix(in srgb,var(--c,#5cc8e0) 6%,transparent)}
+.frame.priv{border-color:#00a4a680;background:rgba(0,164,166,.045)}
+.frame .fh{display:flex;align-items:center;gap:6px;padding:5px 8px;cursor:move;user-select:none;font-size:12px}
+.frame .fh img{width:20px;height:20px}
+.frame .fh small{color:var(--dim);font-family:var(--mono);font-size:11px;margin-left:auto}
+.card{position:absolute;width:190px;height:64px;background:var(--panel);border:1px solid var(--edge2);border-radius:8px;
+  display:flex;align-items:center;gap:calc(9px*var(--s,1));padding:0 calc(10px*var(--s,1));cursor:move;user-select:none;z-index:100;overflow:hidden}
+.card img{width:calc(34px*var(--s,1));height:calc(34px*var(--s,1));flex:none}
+.card .tx{min-width:0;flex:1}
+.card .n{font-weight:600;font-size:calc(13px*var(--s,1));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .k{color:var(--dim);font-size:calc(11px*var(--s,1));font-family:var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.icn{position:absolute;display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px;cursor:move;user-select:none;z-index:100;
+  border:1px dashed transparent;border-radius:8px}
+.icn:hover{border-color:var(--edge2)}
+.icn img{flex:1;min-height:0;width:100%;object-fit:contain;pointer-events:none}
+.icn .lb{font-size:calc(11.5px*var(--s,1));text-align:center;line-height:1.2;max-width:100%;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.rz{position:absolute;right:-6px;bottom:-6px;width:13px;height:13px;border-radius:3px;background:var(--abyss);border:2px solid var(--sonar);cursor:nwse-resize;z-index:7;opacity:0;transition:opacity .12s}
+.sel>.rz,.card:hover>.rz,.frame:hover>.rz,.icn:hover>.rz{opacity:1}
+.card{overflow:visible}.card .tx{overflow:hidden}
+.sel{outline:2px solid var(--sonar);outline-offset:2px}
+.bad{border-color:var(--coral)!important}.meh{border-color:var(--amber)!important}
+.h{position:absolute;right:-7px;top:50%;margin-top:-6px;width:12px;height:12px;border-radius:50%;background:var(--sonar);
+  border:2px solid var(--abyss);cursor:crosshair;z-index:6}
+.frame .h{right:-7px;top:16px;margin-top:0}
+.badge{position:absolute;left:-7px;top:-7px;min-width:16px;height:16px;border-radius:8px;font-size:10px;line-height:16px;text-align:center;
+  background:var(--coral);color:#fff;font-weight:700;padding:0 4px}.badge.w{background:var(--amber);color:#1c1300}
+@keyframes viewin{from{opacity:0}to{opacity:1}}
+.view.on{animation:viewin .35s ease}
+#hint{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);text-align:center;color:var(--faint);max-width:340px;pointer-events:none}
+#hint b{color:var(--dim)}
+#tools{position:absolute;left:10px;bottom:10px;display:flex;gap:6px;z-index:10}
+.tabs{display:flex;border-bottom:1px solid var(--edge)}
+.tabs button{flex:1;border:0;border-radius:0;background:none;color:var(--dim);padding:9px 4px;border-bottom:2px solid transparent}
+.tabs button.on{color:var(--text);border-bottom-color:var(--sonar)}
+.tabs .c{font-family:var(--mono);font-size:10px;margin-left:4px;color:var(--amber)}
+#pane{flex:1;overflow:auto;padding:12px;min-height:0}
+.f{margin-bottom:10px}.f>label{display:block;color:var(--dim);font-size:11.5px;margin-bottom:3px}
+.row{display:flex;gap:6px;align-items:center}.row>*{min-width:0}
+.rule{border:1px solid var(--edge);border-radius:6px;padding:6px;margin-bottom:6px;background:var(--abyss)}
+.rule .row{margin-bottom:4px}
+.kv{display:grid;grid-template-columns:1fr 1fr 24px;gap:4px;margin-bottom:4px}
+.x{padding:0 6px;color:var(--faint)}
+.issue{border-left:3px solid var(--amber);background:var(--panel);padding:6px 9px;margin-bottom:6px;border-radius:0 6px 6px 0;cursor:pointer}
+.issue.error{border-color:var(--coral)}.issue small{color:var(--dim);font-family:var(--mono)}
+pre.log .lcmd{color:#7fd1ff;font-weight:600}pre.log .lerr{color:#ff7b72}pre.log .linfo{color:#4cc26b}pre.log .lhint{color:#e3b341;font-weight:600}
+.jst{border-radius:99px;padding:1px 9px;font-size:11px;background:#8b949e33}.jst.ok{background:#23863633;color:#4cc26b}.jst.failed{background:#da363333;color:#ff7b72}.jst.running{background:#d2992233;color:#e3b341}
+.hist{display:flex;flex-direction:column;gap:4px;margin-top:6px}
+.hist button{display:flex;gap:8px;align-items:center;text-align:left;width:100%;padding:6px 9px;font-size:12px}
+.hist button.cur{border-color:#FF9900}.hist .hw{margin-left:auto;color:var(--faint);font-size:11px;white-space:nowrap}
+.pre-note{font-size:11px;color:var(--faint);margin:2px 2px 0}
+pre.log{background:#060b0e;color:#d6dde3;border:1px solid var(--edge);border-radius:6px;padding:8px;font:11.5px/1.5 var(--mono);white-space:pre-wrap;word-break:break-word;max-height:48vh;overflow:auto}
+.muted{color:var(--dim)}.mono{font-family:var(--mono)}
+h4{margin:14px 0 6px;font-size:12px;color:var(--dim);font-weight:600}
+#dlg{position:fixed;inset:0;background:rgba(3,8,11,.7);display:none;align-items:center;justify-content:center;z-index:50}
+#dlg .box{background:var(--trench);border:1px solid var(--edge2);border-radius:10px;padding:18px;width:min(560px,92vw);max-height:86vh;overflow:auto}
+.tpl{display:block;width:100%;text-align:left;margin-bottom:8px;padding:10px}.tpl b{display:block}.tpl span{color:var(--dim);font-size:12px}
+#menu{position:fixed;background:var(--panel);border:1px solid var(--edge2);border-radius:8px;padding:4px;z-index:60;display:none}
+#menu button{display:block;width:100%;text-align:left;border:0;background:none}
+#toast{position:fixed;right:14px;bottom:14px;background:var(--raise);border:1px solid var(--edge2);padding:8px 12px;border-radius:8px;z-index:70;display:none;max-width:420px}
+@media (max-width:1000px){main{grid-template-columns:150px 1fr 300px}}
+/* ---- views, home, hub ---- */
+.view{position:fixed;inset:0;display:none}
+.view.on{display:block}
+#app.view.on{display:grid}
+#home{background:radial-gradient(1200px 700px at 50% -10%,#14303d 0%,var(--abyss) 60%);overflow:auto}
+#floaters{position:fixed;inset:0;overflow:hidden;pointer-events:none}
+.fl{position:absolute;bottom:-12vh;white-space:nowrap;font-weight:600;letter-spacing:.3px;color:var(--sonar);opacity:0;
+  animation:flup var(--dur,30s) linear var(--dl,0s) infinite;will-change:transform,opacity}
+@keyframes flup{0%{transform:translate3d(0,0,0);opacity:0}8%{opacity:var(--op,.22)}50%{transform:translate3d(var(--sw,40px),-58vh,0)}92%{opacity:var(--op,.22)}100%{transform:translate3d(calc(var(--sw,40px)*-1),-125vh,0);opacity:0}}
+.home-inner{position:relative;z-index:2;max-width:1060px;margin:0 auto;padding:7vh 24px 60px}
+.hbrand{display:flex;align-items:center;gap:14px;justify-content:center}
+.hbrand svg{width:54px;height:54px}
+.hbrand h1{margin:0;font-size:46px;letter-spacing:-.5px;background:linear-gradient(90deg,#e8f1f4,#5cc8e0 60%,#6fd3a0);-webkit-background-clip:text;background-clip:text;color:transparent}
+.tag{text-align:center;color:var(--dim);font-size:15px;margin:10px 0 26px}
+.namebar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;margin:0 auto 30px;max-width:820px}
+.namebar .lbl{color:var(--faint);font-size:12px;width:100%;text-align:center}
+.chip{border:1px solid var(--edge2);background:rgba(20,34,43,.8);border-radius:99px;padding:4px 12px;cursor:pointer;font-size:12.5px;display:inline-flex;gap:6px;align-items:center}
+.chip.on{background:var(--sonar);color:#04181d;border-color:var(--sonar);font-weight:600}
+.chip.new{border-style:dashed}
+.chip .x2{opacity:.6;font-size:11px}
+.namebar input{width:210px;border-radius:99px;padding:5px 12px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.sec{position:relative;text-align:left;padding:20px 20px 18px;border-radius:14px;background:rgba(20,34,43,.82);backdrop-filter:blur(3px);
+  border:1px solid var(--edge);overflow:hidden;transition:transform .2s,border-color .2s,box-shadow .2s;min-height:150px;display:block;width:100%}
+.sec::before{content:"";position:absolute;inset:0;background:radial-gradient(420px 160px at 90% -20%,var(--c),transparent 70%);opacity:.18;transition:opacity .25s}
+.sec:hover{transform:translateY(-4px);border-color:var(--c);box-shadow:0 14px 40px -18px var(--c)}
+.sec:hover::before{opacity:.38}
+.sec img.lg{width:46px;height:46px;border-radius:9px;display:block;margin-bottom:12px;position:relative}
+.sec h3{margin:0 0 4px;font-size:19px;position:relative}
+.sec p{margin:0;color:var(--dim);font-size:12.5px;position:relative}
+.sec .meta{position:absolute;right:14px;top:14px;font-family:var(--mono);font-size:11px;color:var(--dim);border:1px solid var(--edge);border-radius:99px;padding:2px 9px;background:rgba(10,18,23,.6)}
+.sec .meta.hot{color:var(--c);border-color:var(--c)}
+.portal{position:fixed;width:50px;height:50px;border-radius:50%;transform:translate(-50%,-50%) scale(0);z-index:300;pointer-events:none;
+  transition:transform .62s cubic-bezier(.7,0,.25,1)}
+.portal.go{transform:translate(-50%,-50%) scale(var(--sc,60))}
+.portal.out{opacity:0;transition:opacity .5s ease}
+#orcav{background:var(--hb,var(--abyss));color:var(--ht,var(--text));flex-direction:column}
+#orcav.on{display:flex}
+.orcabar{display:flex;align-items:center;gap:12px;padding:8px 14px;border-bottom:1px solid var(--hl,var(--edge));background:var(--hc,var(--trench))}
+.orcabar h2{margin:0;font-size:17px}.orcabar .sp{flex:1}
+.orcabody{flex:1;min-height:0;position:relative}
+.orcabody iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(--hb,#0b0f14);color-scheme:light dark}
+.orcamsg{max-width:580px;margin:9vh auto;padding:0 20px;text-align:center}
+.orcamsg h3{margin:0 0 8px;font-size:22px}.orcamsg p{color:var(--dim)}
+.orcamsg pre{text-align:left;max-height:230px;overflow:auto;background:var(--abyss);border:1px solid var(--edge);border-radius:8px;padding:10px;font:12px var(--mono);white-space:pre-wrap}
+#hub{background:radial-gradient(1000px 600px at 20% -10%,color-mix(in srgb,var(--c) 22%,var(--abyss)),var(--abyss) 65%);overflow:auto}
+.hub-in{max-width:980px;margin:0 auto;padding:26px 24px 70px}
+.hubtop{display:flex;align-items:center;gap:14px;margin-bottom:22px}
+.hubtop img{width:44px;height:44px;border-radius:9px}
+.hubtop h2{margin:0;font-size:26px}
+.hubtop .sub{color:var(--dim);font-size:13px}
+.rise{opacity:0;transform:translateY(14px);animation:rise .5s cubic-bezier(.2,.7,.2,1) forwards;animation-delay:calc(var(--i,0)*70ms + 120ms)}
+@keyframes rise{to{opacity:1;transform:none}}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px;margin-bottom:22px}
+.pcard{border:1px solid var(--edge);background:rgba(20,34,43,.85);border-radius:12px;padding:14px}
+.pcard h4{margin:0 0 4px;font-size:15px;color:var(--text)}
+.pcard .m{color:var(--dim);font-size:12px;margin-bottom:10px;font-family:var(--mono)}
+.pcard.miss{border-style:dashed}
+.tplrow{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.tplrow button{font-size:12px}
+.tplrow button.on{border-color:var(--c);background:color-mix(in srgb,var(--c) 25%,var(--raise))}
+.loomframe{width:100%;height:68vh;border:1px solid var(--edge2);border-radius:10px;background:#000;margin-top:14px}
+h5.sh{margin:20px 0 10px;font-size:12px;color:var(--faint);letter-spacing:.8px;text-transform:uppercase;font-weight:600}
+/* ---- icon library ---- */
+#lib{position:absolute;left:0;top:0;bottom:0;width:380px;box-shadow:12px 0 30px -12px #000;border-right:1px solid var(--edge2);background:var(--trench);z-index:20;display:none;flex-direction:column;min-height:0}
+#lib.on{display:flex}
+#lib .lh{padding:8px;border-bottom:1px solid var(--edge);display:flex;flex-direction:column;gap:6px}
+#lib .lt{display:flex;gap:4px}#lib .lt button{flex:1;padding:4px 2px;font-size:12px}#lib .lt button.on{border-color:var(--sonar);color:var(--sonar)}
+#lgrid{flex:1;overflow:auto;padding:8px;display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:6px;align-content:start}
+.li{display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 3px;border-radius:7px;border:1px solid transparent;cursor:grab;font-size:10.5px;text-align:center;line-height:1.2;color:var(--dim)}
+.li:hover{background:var(--panel);border-color:var(--edge);color:var(--text)}
+.li img{width:40px;height:40px}
+.li span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
+.libbtn{width:100%;margin-bottom:8px}
+#palette{position:relative}
+@media (prefers-reduced-motion:reduce){.fl{animation:none;opacity:.14;bottom:auto;top:var(--top,50%)}.rise{animation:none;opacity:1;transform:none}.portal{display:none}}
+@media (prefers-reduced-motion:no-preference){.card,.frame{transition:border-color .15s}}
+#app:not(.on){display:none}
+</style>
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+<link rel="stylesheet" href="/static/dash.css">
+<link rel="stylesheet" href="/static/loom.css">
+</head>
+<body>
+<div id="home" class="view">
+  <div id="floaters" aria-hidden="true"></div>
+  <div class="home-inner">
+    <div class="hbrand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 18c4-9 11-12 20-11 3 .4 6 2 8 5-3-1-5 0-6 2-2 4-6 8-12 8-5 0-8-1-10-4z" fill="#e8f1f4"/><path d="M2 18c4-9 11-12 20-11-4 2-7 5-9 9-3 1-8 1-11 2z" fill="#0a1217"/><circle cx="21" cy="12" r="1.3" fill="#e8f1f4"/></svg><h1>Orcastrator</h1></div>
+    <p class="tag">Draw it. Get real infrastructure code. Pick a platform to begin.</p>
+    <div class="namebar" id="namebar"></div>
+    <div class="cards" id="cards"></div>
+  </div>
+</div>
+<div id="hub" class="view"><div class="hub-in" id="hubin"></div></div>
+<div id="orcav" class="view"><div class="orcabar"><button id="orcahome">⌂ Home</button><h2>Orca <span style="color:var(--dim);font-weight:400;font-size:13px">Docker control panel</span></h2><span id="orcapill" class="pill">…</span><span class="sp"></span><span id="orcath"></span><button id="orcatab" hidden>Open in new tab</button><button id="orcastop" hidden>Stop Orca</button></div><div class="orcabody" id="orcabody"></div></div>
+<div id="loomv" class="view"><div class="orcabar"><button id="loomhome">⌂ Home</button><h2><img class="cl" src="/static/icons/loom/logo.svg" alt="">Loom <span style="color:var(--dim);font-weight:400;font-size:13px">Git &amp; GitHub</span></h2><span id="loompill" class="pill">no repo</span><span class="sp"></span><span id="loomth"></span></div><div id="loomhost"></div></div>
+<div id="app" class="view">
+<header>
+  <div class="brand" id="brand" style="cursor:pointer" title="Back to the home page">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 18c4-9 11-12 20-11 3 .4 6 2 8 5-3-1-5 0-6 2-2 4-6 8-12 8-5 0-8-1-10-4z" fill="#e8f1f4"/><path d="M2 18c4-9 11-12 20-11-4 2-7 5-9 9-3 1-8 1-11 2z" fill="#0a1217"/><circle cx="21" cy="12" r="1.3" fill="#0a1217"/></svg>
+    Orcastrator
+  </div>
+  <button id="homebtn" title="Home">⌂ Home</button>
+  <button id="orcabtn" title="Open the Orca Docker panel">Orca</button>
+  <img id="provlogo" alt="" style="width:22px;height:22px;border-radius:5px">
+  <select id="proj" aria-label="Project"></select>
+  <button id="newp">New</button>
+  <input id="pname" style="width:170px" aria-label="Project name" hidden>
+  <span id="save" class="pill">no project</span>
+  <span class="sp"></span>
+  <select id="region" aria-label="Region" title="Region"></select>
+  <button id="auth" title="Check AWS credentials">AWS check</button>
+  <button id="layout">Tidy</button>
+  <button id="snap">Snapshot</button>
+  <button id="vers">History</button>
+  <select id="exp" aria-label="Export"><option value="">Export…</option><option value="tf">main.tf</option><option value="json">diagram .json</option><option value="zip">zip</option></select>
+</header>
+<main>
+  <aside id="palette"></aside>
+  <section id="stage">
+    <div id="world"><svg id="edges"></svg><div id="nodes"></div></div>
+    <div id="hint"><b>Drag a resource from the left</b> onto the canvas.<br>Drop it inside a VPC or subnet to wire it up. Drag from the blue dot to connect two resources.</div>
+    <div id="tools"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="zfit">Fit</button></div>
+  </section>
+  <aside id="side">
+    <div class="tabs" id="tabs"></div>
+    <div id="pane"></div>
+  </aside>
+  <div id="lib"></div>
+</main>
+</div>
+<div id="dlg"><div class="box" id="box"></div></div>
+<div id="menu"></div>
+<div id="toast"></div>
+
+<script>
+const TOKEN = "__ORCA_TOKEN__";
+const $ = (s, r = document) => r.querySelector(s);
+const el = (tag, props = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === "class") e.className = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (k === "style") e.style.cssText = v;
+    else if (v === true) e.setAttribute(k, "");
+    else if (v !== false && v != null) e.setAttribute(k, v);
+  }
+  for (const c of kids.flat()) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(c));
+  return e;
+};
+const rid = () => Math.random().toString(16).slice(2, 10);
+const clone = o => JSON.parse(JSON.stringify(o));
+
+const S = { schema: null, schemas: {}, provider: "aws", lib: null, libTab: "services", libCat: "", libQ: "", libLimit: 150, types: { orca_icon: { tf: "orca_icon", label: "Diagram icon", attrs: [], ports: [], sub: [], icon: null, visual: true } }, projects: [], templates: [], env: {}, pid: null, g: null, an: null,
+            sel: null, tab: "inspect", view: { x: 40, y: 20, k: 1 }, run: {}, job: null, dirty: false,
+            codeDraft: null, report: null, saveT: null, polling: null };
+
+async function rawApi(method, path, body) {
+  const r = await fetch("/api" + path, { method, headers: { "X-Orca-Token": TOKEN, "Content-Type": "application/json" },
+                                          body: body ? JSON.stringify(body) : undefined });
+  return r;
+}
+async function api(method, path, body) {
+  const r = await rawApi(method, path, body);
+  const t = await r.text();
+  let d; try { d = JSON.parse(t); } catch { d = { error: t }; }
+  if (!r.ok) throw new Error(d.error || d.msg || r.statusText);
+  return d;
+}
+function toast(msg, ms = 4000) { const t = $("#toast"); t.textContent = msg; t.style.display = "block"; clearTimeout(t._t); t._t = setTimeout(() => t.style.display = "none", ms); }
+const fail = e => toast(e.message || String(e), 7000);
+
+/* ---------- schema helpers ---------- */
+const spec = n => S.types[n.type] || { tf: n.type, label: n.type, attrs: [], ports: [], sub: [], icon: null };
+const isFrame = n => !!spec(n).container;
+const isVisual = n => String(n.type).startsWith("orca_");
+const node = id => S.g.nodes.find(n => n.id === id);
+const iconFor = n => {
+  if (n.type === "aws_subnet") return (n.attrs.map_public_ip_on_launch || /pub/i.test(n.name)) ? "subnet_public" : "subnet_private";
+  return spec(n).icon;
+};
+const iconUrl = name => !name ? "" : name.startsWith("lib/") ? `/static/icons/${name}` : name.includes("/") ? `/static/icons/${name}.svg` : `/static/icons/aws/${name}.svg`;
+const nodeIcon = n => isVisual(n) ? iconUrl(n.attrs.icon) : iconUrl(iconFor(n));
+const slug = t => String(t).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+
+function defaults(tf, name) {
+  const a = {};
+  for (const at of S.types[tf].attrs) {
+    if (at.kind === "const" || at.default === undefined) continue;
+    let v = clone(at.default);
+    if (typeof v === "string") v = v.replace("{name}", name.replace(/_/g, "-")).replace("{rand}", rid().slice(0, 6));
+    a[at.key] = v;
+  }
+  return a;
+}
+function uniqueName(tf) {
+  const base = ({ aws_vpc: "main", aws_subnet: "subnet", aws_security_group: "sg", aws_instance: "server", aws_s3_bucket: "bucket" })[tf]
+    || tf.replace(/^(aws|azurerm|google|docker|kubernetes)_/, "").replace(/_v1$/, "");
+  const used = new Set(S.g.nodes.filter(n => n.type === tf).map(n => n.name));
+  if (!used.has(base)) return base;
+  for (let i = 2; ; i++) if (!used.has(base + "_" + i)) return base + "_" + i;
+}
+const problems = id => (S.an?.issues || []).filter(i => i.node === id);
+
+/* ---------- persistence ---------- */
+function setSave(txt, cls = "") { const s = $("#save"); s.textContent = txt; s.className = "pill " + cls; }
+function touch() {
+  S.dirty = true; setSave("unsaved", "warn");
+  clearTimeout(S.saveT);
+  S.saveT = setTimeout(save, 500);
+}
+async function save() {
+  if (!S.pid) return;
+  clearTimeout(S.saveT);
+  try {
+    const r = await api("PUT", "/project/" + S.pid, S.g);
+    S.an = r.analysis; S.dirty = false;
+    setSave("saved", "ok");
+    renderSide(); renderCanvas();
+  } catch (e) { setSave("save failed", "err"); fail(e); }
+}
+
+/* ---------- boot ---------- */
+async function boot() {
+  const st = await api("GET", "/state");
+  S.schema = st.providers[0]; S.templates = st.templates; S.env = st.env; S.projects = st.projects;
+  for (const t of S.schema.types) S.types[t.tf] = t;
+  S.types.raw = S.schema.raw;
+  $("#region").replaceChildren(...S.schema.regions.map(r => el("option", { value: r }, r)));
+  renderPalette(); fillProjects();
+  let last = null; try { last = localStorage.getItem("orca.last"); } catch {}
+  if (last && S.projects.some(p => p.id === last)) await openProject(last);
+  else if (S.projects.length) await openProject(S.projects[0].id);
+  else newProjectDialog();
+}
+function fillProjects() {
+  const sel = $("#proj");
+  sel.replaceChildren(el("option", { value: "" }, S.projects.length ? "Open project…" : "No projects yet"),
+    ...S.projects.map(p => el("option", { value: p.id, selected: p.id === S.pid }, p.name || p.id)));
+}
+async function refreshProjects() { S.projects = (await api("GET", "/state")).projects; fillProjects(); }
+async function openProject(pid) {
+  const r = await api("GET", "/project/" + pid);
+  S.pastRun = null; S.hist = null; S.histFor = null; S.pid = pid; S.g = r.graph; S.an = r.analysis; S.run = r.run || {}; S.job = r.job; S.sel = null; S.report = null; S.codeDraft = null;
+  try { localStorage.setItem("orca.last", pid); } catch {}
+  $("#region").value = S.g.settings.region || "us-east-1";
+  $("#pname").hidden = false; $("#pname").value = S.g.project?.name || pid;
+  fillProjects(); setSave("saved", "ok");
+  render(); fit();
+}
+function newProjectDialog() {
+  const box = $("#box");
+  const name = el("input", { value: "my-infra", placeholder: "Project name" });
+  box.replaceChildren(el("h3", { style: "margin-top:0" }, "New project"),
+    el("div", { class: "f" }, el("label", {}, "Name"), name),
+    ...S.templates.map(t => el("button", { class: "tpl", onclick: () => create(t.id) }, el("b", {}, t.name), el("span", {}, t.blurb))),
+    S.projects.length ? el("button", { onclick: closeDlg }, "Cancel") : "");
+  async function create(tpl) {
+    try {
+      const r = await api("POST", "/projects", { name: name.value || "untitled", template: tpl });
+      closeDlg(); await refreshProjects(); await openProject(r.graph.project.id);
+    } catch (e) { fail(e); }
+  }
+  $("#dlg").style.display = "flex"; name.focus(); name.select();
+}
+const closeDlg = () => $("#dlg").style.display = "none";
+
+/* ---------- palette ---------- */
+function renderPalette() {
+  const p = $("#palette"); p.replaceChildren();
+  for (const c of S.schema.categories) {
+    p.append(el("div", { class: "cat" }, el("img", { src: `/static/icons/categories/${c.icon}.svg`, alt: "" }), c.id));
+    for (const t of S.schema.types.filter(t => t.category === c.id)) {
+      const it = el("div", { class: "pal", draggable: "true", title: "Drag onto the canvas, or click to add" },
+        el("img", { src: iconUrl(t.icon), alt: "" }), el("span", { class: "t" }, t.label));
+      it.addEventListener("dragstart", e => { e.dataTransfer.setData("text/orca", t.tf); e.dataTransfer.effectAllowed = "copy"; });
+      it.addEventListener("click", () => {
+        const r = $("#stage").getBoundingClientRect();
+        addNode(t.tf, toWorld(r.left + r.width / 2 - 60 + Math.random() * 60, r.top + r.height / 2 - 40 + Math.random() * 60));
+      });
+      p.append(it);
+    }
+  }
+}
+
+/* ---------- graph editing ---------- */
+function toWorld(cx, cy) {
+  const r = $("#stage").getBoundingClientRect(), v = S.view;
+  return { x: (cx - r.left - v.x) / v.k, y: (cy - r.top - v.y) / v.k };
+}
+const rect = n => ({ x: n.x, y: n.y, w: n.w || 190, h: n.h || 64 });
+const inside = (a, b) => a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.h <= b.y + b.h;
+const contains = (f, pt) => pt.x >= f.x && pt.x <= f.x + f.w && pt.y >= f.y && pt.y <= f.y + f.h;
+
+function addNode(tf, pos) {
+  if (!S.pid) return toast("Create a project first.");
+  const name = uniqueName(tf);
+  const [w, h] = SIZE[tf] || [190, 64];
+  const n = { id: "n_" + rid(), type: tf, name, attrs: defaults(tf, name), extra: [], x: Math.round(pos.x), y: Math.round(pos.y), w, h };
+  S.g.nodes.push(n);
+  const frames = S.g.nodes.filter(f => isFrame(f) && f.id !== n.id && contains(rect(f), pos)).sort((a, b) => a.w * a.h - b.w * b.h);
+  for (const f of frames) {
+    const port = spec(n).ports.find(p => p.target.includes(f.type) && !p.multi && !S.g.edges.some(e => e.to === n.id && e.port === p.key));
+    if (port) link(f.id, n.id, port.key);
+  }
+  S.sel = n.id; S.tab = "inspect"; touch(); render();
+}
+function link(from, to, port) {
+  const ps = spec(node(to)).ports.find(p => p.key === port);
+  if (ps && !ps.multi) S.g.edges = S.g.edges.filter(e => !(e.to === to && e.port === port));
+  if (S.g.edges.some(e => e.from === from && e.to === to && e.port === port)) return;
+  S.g.edges.push({ id: `e_${from.slice(2)}_${to.slice(2)}_${port}`, from, to, port });
+}
+function connect(aId, bId, ev) {
+  if (aId === bId) return;
+  const a = node(aId), b = node(bId);
+  const cands = [];
+  for (const [src, own] of [[a, b], [b, a]])
+    for (const p of spec(own).ports) if (p.target.includes(src.type)) cands.push({ src, own, p });
+  if (!cands.length) return toast(`${spec(a).label} and ${spec(b).label} can't be connected.`);
+  const go = c => { link(c.src.id, c.own.id, c.p.key); touch(); render(); };
+  if (cands.length === 1) return go(cands[0]);
+  openMenu(ev.clientX, ev.clientY, cands.map(c => ({ label: `${c.own.name} · ${c.p.label} ← ${c.src.name}`, fn: () => go(c) })));
+}
+function removeNode(id) {
+  S.g.nodes = S.g.nodes.filter(n => n.id !== id);
+  S.g.edges = S.g.edges.filter(e => e.from !== id && e.to !== id);
+  for (const n of S.g.nodes) for (const k of ["ingress", "egress"]) if (Array.isArray(n.attrs[k])) n.attrs[k].forEach(r => { if (r.sg === id) delete r.sg; });
+  if (S.sel === id) S.sel = null;
+  touch(); render();
+}
+function openMenu(x, y, items) {
+  const m = $("#menu"); m.replaceChildren(...items.map(i => el("button", { onclick: () => { m.style.display = "none"; i.fn(); } }, i.label)));
+  m.style.left = x + "px"; m.style.top = y + "px"; m.style.display = "block";
+}
+addEventListener("pointerdown", e => { if (!e.target.closest("#menu")) $("#menu").style.display = "none"; });
+
+/* ---------- canvas ---------- */
+function render() { renderCanvas(); renderTabs(); renderSide(); $("#hint").style.display = S.g && S.g.nodes.length ? "none" : "block"; }
+function applyView() { $("#world").style.transform = `translate(${S.view.x}px,${S.view.y}px) scale(${S.view.k})`; }
+function renderCanvas() {
+  applyView();
+  const root = $("#nodes"); root.replaceChildren();
+  if (!S.g) return;
+  const rank = n => isFrame(n) ? (n.type === "aws_vpc" ? 0 : 1) : 2;
+  for (const n of [...S.g.nodes].sort((a, b) => rank(a) - rank(b))) {
+    if (n.x == null) { n.x = 40; n.y = 40; }
+    const sp = spec(n), pb = problems(n.id);
+    const sev = pb.some(p => p.sev === "error") ? "bad" : pb.length ? "meh" : "";
+    let d;
+    if (isFrame(n)) {
+      const kind = n.type === "aws_vpc" ? "vpc" : iconFor(n) === "subnet_public" ? "pub" : "priv";
+      d = el("div", { class: `frame ${kind} ${sev}`, style: `z-index:${n.type === "aws_vpc" ? 1 : 2};left:${n.x}px;top:${n.y}px;width:${n.w}px;height:${n.h}px` },
+        el("div", { class: "fh", "data-drag": n.id }, el("img", { src: iconUrl(iconFor(n)), alt: "" }), n.name,
+          el("small", {}, n.attrs.cidr_block || "")));
+    } else {
+      d = el("div", { class: `card ${sev}`, "data-drag": n.id, style: `left:${n.x}px;top:${n.y}px` },
+        el("img", { src: iconUrl(sp.icon), alt: "" }),
+        el("div", {}, el("div", { class: "n" }, n.name), el("div", { class: "k" }, sp.label)));
+    }
+    d.dataset.id = n.id;
+    if (S.sel === n.id) d.classList.add("sel");
+    if (pb.length) d.append(el("span", { class: "badge" + (sev === "bad" ? "" : " w") }, String(pb.length)));
+    d.append(el("span", { class: "h", "data-conn": n.id, title: "Drag to connect" }));
+    root.append(d);
+  }
+  renderEdges();
+}
+function anchor(a, b) {
+  const ra = rect(a), rb = rect(b), ya = ra.y + (isFrame(a) ? 18 : ra.h / 2), yb = rb.y + (isFrame(b) ? 18 : rb.h / 2);
+  if (ra.x + ra.w <= rb.x) return { p1: { x: ra.x + ra.w, y: ya }, p2: { x: rb.x, y: yb }, h: true };
+  if (rb.x + rb.w <= ra.x) return { p1: { x: ra.x, y: ya }, p2: { x: rb.x + rb.w, y: yb }, h: true };
+  const down = ra.y + ra.h <= rb.y, cx = v => v.x + v.w / 2;
+  return { p1: { x: cx(ra), y: down ? ra.y + ra.h : ra.y }, p2: { x: cx(rb), y: down ? rb.y : rb.y + rb.h }, h: false };
+}
+const mid = n => ({ y: n.y + (isFrame(n) ? 18 : rect(n).h / 2) });
+function renderEdges() {
+  const svg = $("#edges"); svg.replaceChildren();
+  const ns = "http://www.w3.org/2000/svg";
+  for (const e of S.g.edges) {
+    const a = node(e.from), b = node(e.to); if (!a || !b) continue;
+    if (a.type === "aws_vpc" || (a.type === "aws_subnet" && inside(rect(b), rect(a)))) continue;
+    if (isFrame(a) && isFrame(b)) continue;
+    const { p1, p2, h } = anchor(a, b), hot = S.sel === a.id || S.sel === b.id;
+    const d = Math.max(40, (h ? Math.abs(p2.x - p1.x) : Math.abs(p2.y - p1.y)) / 2);
+    const path = document.createElementNS(ns, "path");
+    path.setAttribute("d", h ? `M${p1.x},${p1.y} C${p1.x + Math.sign(p2.x - p1.x) * d},${p1.y} ${p2.x - Math.sign(p2.x - p1.x) * d},${p2.y} ${p2.x},${p2.y}`
+                             : `M${p1.x},${p1.y} C${p1.x},${p1.y + Math.sign(p2.y - p1.y) * d} ${p2.x},${p2.y - Math.sign(p2.y - p1.y) * d} ${p2.x},${p2.y}`);
+    path.setAttribute("fill", "none"); path.setAttribute("stroke", hot ? "#5cc8e0" : "#4a7b8f");
+    path.setAttribute("stroke-width", hot ? "2" : "1.2"); path.setAttribute("opacity", S.sel ? (hot ? "1" : "0.12") : "0.35");
+    if (e.port === "security_groups") path.setAttribute("stroke-dasharray", "4 4");
+    svg.append(path);
+    if (hot) {
+      const t = document.createElementNS(ns, "text");
+      t.setAttribute("x", (p1.x + p2.x) / 2); t.setAttribute("y", (p1.y + p2.y) / 2 - 5); t.setAttribute("fill", "#8aa3ae");
+      t.setAttribute("font-size", "11"); t.setAttribute("text-anchor", "middle"); t.textContent = e.port;
+      svg.append(t);
+    }
+  }
+}
+
+(function () {
+  const stage = $("#stage");
+  let mode = null, start = null, ids = [], orig = {}, tmp = null;
+  stage.addEventListener("pointerdown", ev => {
+    if (ev.target.closest("#tools") || !S.g) return;
+    const conn = ev.target.closest("[data-conn]"), drag = ev.target.closest("[data-drag]");
+    start = { x: ev.clientX, y: ev.clientY };
+    if (conn) {
+      mode = "conn"; const p = toWorld(ev.clientX, ev.clientY), a = node(conn.dataset.conn);
+      tmp = document.createElementNS("http://www.w3.org/2000/svg", "line");
+      tmp.setAttribute("x1", a.x + rect(a).w); tmp.setAttribute("y1", mid(a).y); tmp.setAttribute("x2", p.x); tmp.setAttribute("y2", p.y);
+      tmp.setAttribute("stroke", "#5cc8e0"); tmp.setAttribute("stroke-width", "2"); tmp.setAttribute("stroke-dasharray", "5 4");
+      $("#edges").append(tmp); start.id = conn.dataset.conn; return;
+    }
+    if (drag) {
+      const id = drag.dataset.drag, n = node(id);
+      if (S.sel !== id) { S.sel = id; S.tab = "inspect"; renderCanvas(); renderTabs(); renderSide(); }
+      mode = "drag"; ids = [id];
+      if (isFrame(n)) for (const o of S.g.nodes) if (o.id !== id && o.type !== "aws_vpc" && inside(rect(o), rect(n))) ids.push(o.id);
+      orig = Object.fromEntries(ids.map(i => [i, { x: node(i).x, y: node(i).y }]));
+      return;
+    }
+    mode = "pan"; orig = { x: S.view.x, y: S.view.y };
+    if (S.sel) { S.sel = null; renderCanvas(); renderSide(); }
+  });
+  stage.addEventListener("pointermove", ev => {
+    if (!mode) return;
+    const dx = ev.clientX - start.x, dy = ev.clientY - start.y;
+    if (mode === "pan") { S.view.x = orig.x + dx; S.view.y = orig.y + dy; applyView(); }
+    else if (mode === "drag") {
+      for (const i of ids) { const n = node(i); n.x = Math.round(orig[i].x + dx / S.view.k); n.y = Math.round(orig[i].y + dy / S.view.k); }
+      for (const i of ids) { const n = node(i), d = $(`[data-id="${i}"]`); if (d) { d.style.left = n.x + "px"; d.style.top = n.y + "px"; } }
+      renderEdges();
+    } else if (mode === "conn") { const p = toWorld(ev.clientX, ev.clientY); tmp.setAttribute("x2", p.x); tmp.setAttribute("y2", p.y); }
+  });
+  stage.addEventListener("pointerup", ev => {
+    if (mode === "drag" && (Math.abs(ev.clientX - start.x) + Math.abs(ev.clientY - start.y) > 3)) touch();
+    if (mode === "conn") {
+      tmp.remove();
+      const t = document.elementFromPoint(ev.clientX, ev.clientY)?.closest("[data-id]");
+      if (t) connect(start.id, t.dataset.id, ev);
+    }
+    mode = null;
+  });
+  stage.addEventListener("wheel", ev => {
+    ev.preventDefault();
+    const k0 = S.view.k, k = Math.min(2, Math.max(.25, k0 * (ev.deltaY < 0 ? 1.1 : 1 / 1.1)));
+    const r = stage.getBoundingClientRect(), mx = ev.clientX - r.left, my = ev.clientY - r.top;
+    S.view.x = mx - (mx - S.view.x) * (k / k0); S.view.y = my - (my - S.view.y) * (k / k0); S.view.k = k; applyView();
+  }, { passive: false });
+  stage.addEventListener("dragover", e => { if (e.dataTransfer.types.includes("text/orca")) e.preventDefault(); });
+  stage.addEventListener("drop", e => {
+    const tf = e.dataTransfer.getData("text/orca"); if (!tf) return;
+    e.preventDefault(); addNode(tf, toWorld(e.clientX, e.clientY));
+  });
+  addEventListener("keydown", e => {
+    if ((e.key === "Delete" || e.key === "Backspace") && S.sel && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) removeNode(S.sel);
+  });
+  $("#zin").onclick = () => { S.view.k = Math.min(2, S.view.k * 1.2); applyView(); };
+  $("#zout").onclick = () => { S.view.k = Math.max(.25, S.view.k / 1.2); applyView(); };
+  $("#zfit").onclick = fit;
+})();
+function fit() {
+  if (!S.g || !S.g.nodes.length) { S.view = { x: 40, y: 20, k: 1 }; return applyView(); }
+  const r = $("#stage").getBoundingClientRect();
+  const xs = S.g.nodes.flatMap(n => [n.x, n.x + (n.w || 190)]), ys = S.g.nodes.flatMap(n => [n.y, n.y + (n.h || 64)]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const k = Math.min(1.2, (r.width - 60) / (x1 - x0), (r.height - 60) / (y1 - y0));
+  S.view = { k, x: (r.width - (x1 - x0) * k) / 2 - x0 * k, y: (r.height - (y1 - y0) * k) / 2 - y0 * k }; applyView();
+}
+
+/* ---------- side panel ---------- */
+const TABS = [["inspect", "Inspect"], ["code", "Code"], ["issues", "Issues"], ["run", "Run"]];
+function renderTabs() {
+  const nIss = S.an?.issues?.length || 0;
+  $("#tabs").replaceChildren(...TABS.map(([k, l]) => el("button", { class: S.tab === k ? "on" : "", onclick: () => { S.tab = k; renderTabs(); renderSide(); } },
+    l, k === "issues" && nIss ? el("span", { class: "c" }, String(nIss)) : "")));
+}
+function renderSide() {
+  const p = $("#pane"); const keep = p.scrollTop;
+  if (!S.g) return p.replaceChildren(el("p", { class: "muted" }, "Open or create a project."));
+  ({ inspect: paneInspect, code: paneCode, issues: paneIssues, run: paneRun })[S.tab](p);
+  p.scrollTop = keep;
+}
+
+const defaultOf = (n, k) => spec(n).attrs.find(a => a.key === k)?.default;
+const shown = (at, n) => !at.show_if || Object.entries(at.show_if).every(([k, v]) => (n.attrs[k] ?? defaultOf(n, k)) === v);
+function setAttr(n, key, v, rerender = false) {
+  const empty = v === "" || v == null || (Array.isArray(v) && !v.length) || (v && typeof v === "object" && !Array.isArray(v) && !Object.keys(v).length);
+  if (empty) delete n.attrs[key]; else n.attrs[key] = v;
+  touch(); renderCanvas(); if (rerender) renderSide();
+}
+function editor(n, at) {
+  const v = n.attrs[at.key] ?? (at.kind === "bool" || at.kind === "select" ? at.default : undefined);
+  switch (at.kind) {
+    case "bool": return el("input", { type: "checkbox", checked: !!v, onchange: e => { n.attrs[at.key] = e.target.checked; touch(); renderCanvas(); renderSide(); } });
+    case "select": return el("select", { onchange: e => setAttr(n, at.key, e.target.value, true) },
+      ...at.options.map(o => el("option", { value: o, selected: o === v }, at.option_labels?.[o] || o)));
+    case "az": return el("select", { onchange: e => setAttr(n, at.key, e.target.value) },
+      ...["a", "b", "c", "d", "e", "f"].map(o => el("option", { value: o, selected: o === v }, (S.g.settings.region || "") + o)));
+    case "const": return el("input", { value: at.value, disabled: true });
+    case "int": return el("input", { type: "number", value: v ?? "", min: at.min, max: at.max, onchange: e => setAttr(n, at.key, e.target.value === "" ? "" : Number(e.target.value)) });
+    case "text": return el("textarea", { rows: 5, onchange: e => setAttr(n, at.key, e.target.value) }, v || "");
+    case "tags": return tagsEditor(n);
+    case "rules": return rulesEditor(n, at);
+    case "multiselect": return el("div", {}, ...at.options.map(o => el("label", { class: "row", style: "margin-bottom:3px" },
+      el("input", { type: "checkbox", checked: (v || []).includes(o), onchange: e => {
+        const s = new Set(n.attrs[at.key] || []); e.target.checked ? s.add(o) : s.delete(o); setAttr(n, at.key, [...s]); } }),
+      el("span", { class: "mono", style: "font-size:11.5px" }, o))));
+    default: return el("input", { value: v ?? "", placeholder: at.placeholder || (at.kind === "cidr" ? "10.0.0.0/16" : ""), onchange: e => setAttr(n, at.key, e.target.value.trim()) });
+  }
+}
+function tagsEditor(n) {
+  const wrap = el("div");
+  const draw = () => {
+    wrap.replaceChildren();
+    for (const [k, v] of Object.entries(n.attrs.tags || {})) wrap.append(el("div", { class: "kv" },
+      el("input", { value: k, onchange: e => { const t = n.attrs.tags; const val = t[k]; delete t[k]; if (e.target.value) t[e.target.value] = val; setAttr(n, "tags", t); draw(); } }),
+      el("input", { value: v, onchange: e => { n.attrs.tags[k] = e.target.value; touch(); } }),
+      el("button", { class: "x", title: "Remove tag", onclick: () => { delete n.attrs.tags[k]; setAttr(n, "tags", n.attrs.tags); draw(); } }, "×")));
+    wrap.append(el("button", { onclick: () => { const t = n.attrs.tags || {}; t["key" + Object.keys(t).length] = ""; n.attrs.tags = t; touch(); draw(); } }, "Add tag"));
+  };
+  draw(); return wrap;
+}
+const SVC = [["SSH", "tcp", 22, 22], ["HTTP", "tcp", 80, 80], ["HTTPS", "tcp", 443, 443], ["RDP", "tcp", 3389, 3389],
+  ["MySQL / Aurora", "tcp", 3306, 3306], ["PostgreSQL", "tcp", 5432, 5432], ["MS SQL", "tcp", 1433, 1433], ["MongoDB", "tcp", 27017, 27017],
+  ["Redis", "tcp", 6379, 6379], ["SMTP", "tcp", 25, 25], ["DNS (UDP)", "udp", 53, 53], ["NFS", "tcp", 2049, 2049],
+  ["Ping (ICMP)", "icmp", 8, 0], ["All TCP", "tcp", 0, 65535], ["All UDP", "udp", 0, 65535], ["All traffic", "-1", 0, 0]];
+const customRules = new Set();
+const svcOf = r => SVC.find(([, p, a, b]) => p === (r.protocol || "tcp") && a === Number(r.from_port) && b === Number(r.to_port));
+function rulesEditor(n, at) {
+  const wrap = el("div"), out = at.key === "egress";
+  const cur = () => n.attrs[at.key] || (at.default ? clone(at.default) : []);
+  const commit = rs => { n.attrs[at.key] = rs; touch(); };
+  const draw = () => {
+    wrap.replaceChildren();
+    cur().forEach((r, i) => {
+      const upd = (k, val) => { const rs = cur(); if (val === "" || val == null) delete rs[i][k]; else rs[i][k] = val; commit(rs); };
+      const sgs = S.g.nodes.filter(x => x.type === "aws_security_group" && x.id !== n.id);
+      const kind = r.sg ? "sg" : "cidr", ck = `${n.id}:${at.key}:${i}`;
+      wrap.append(el("div", { class: "rule" },
+        el("div", { class: "row" }, el("input", { value: r.description || "", placeholder: "Description", onchange: e => upd("description", e.target.value) }),
+          el("button", { class: "x", title: "Remove rule", onclick: () => { const rs = cur(); rs.splice(i, 1); [...customRules].filter(k => k.startsWith(`${n.id}:${at.key}:`)).forEach(k => customRules.delete(k)); commit(rs); draw(); } }, "×")),
+        el("div", { class: "row" },
+          el("select", { title: "Service", onchange: e => {
+            const rs = cur(), v = e.target.value;
+            if (v !== "custom") { const [name, pr, a, b] = SVC[Number(v)]; Object.assign(rs[i], { protocol: pr, from_port: a, to_port: b }); if (!rs[i].description) rs[i].description = name; customRules.delete(ck); commit(rs); }
+            else { customRules.add(ck); }
+            draw(); } },
+            ...SVC.map(([name, pr, a, b], k) => el("option", { value: String(k), selected: svcOf(r) === SVC[k] && !customRules.has(ck) }, a === b ? `${name} (${a})` : name)),
+            el("option", { value: "custom", selected: !svcOf(r) || customRules.has(ck) }, "Custom port range…"))),
+        (!svcOf(r) || customRules.has(ck)) ? el("div", { class: "row" },
+          el("select", { onchange: e => upd("protocol", e.target.value) }, ...["tcp", "udp", "icmp", "-1"].map(o => el("option", { value: o, selected: o === (r.protocol || "tcp") }, o === "-1" ? "all" : o))),
+          el("input", { type: "number", value: r.from_port ?? "", placeholder: "from port", onchange: e => upd("from_port", e.target.value === "" ? null : Number(e.target.value)) }),
+          el("input", { type: "number", value: r.to_port ?? "", placeholder: "to port", onchange: e => upd("to_port", e.target.value === "" ? null : Number(e.target.value)) })) : "",
+        el("div", { class: "row" },
+          el("select", { style: "width:118px;flex:none", onchange: e => { const rs = cur(); if (e.target.value === "sg") { delete rs[i].cidr; rs[i].sg = sgs[0]?.id; } else { delete rs[i].sg; rs[i].cidr = "0.0.0.0/0"; } commit(rs); draw(); } },
+            el("option", { value: "cidr", selected: kind === "cidr" }, out ? "to CIDR" : "from CIDR"), sgs.length ? el("option", { value: "sg", selected: kind === "sg" }, "Group") : ""),
+          kind === "sg"
+            ? el("select", { onchange: e => upd("sg", e.target.value) }, ...sgs.map(s => el("option", { value: s.id, selected: s.id === r.sg }, s.name)))
+            : el("input", { value: r.cidr || "", placeholder: "0.0.0.0/0", onchange: e => upd("cidr", e.target.value.trim()) }))));
+    });
+    wrap.append(el("button", { onclick: () => { const rs = cur(); rs.push({ description: "", protocol: "tcp", from_port: 443, to_port: 443, cidr: "0.0.0.0/0" }); commit(rs); draw(); } }, "Add rule"));
+  };
+  draw(); return wrap;
+}
+
+function paneInspect(p) {
+  const n = S.sel && node(S.sel);
+  if (!n) {
+    return p.replaceChildren(el("h4", { style: "margin-top:0" }, "Project"),
+      el("p", { class: "muted" }, `${S.g.nodes.length} resources, ${S.g.edges.length} connections.`),
+      el("div", { class: "f" }, el("label", {}, "AWS profile (optional)"), el("input", { value: S.g.settings.profile || "", placeholder: "default credentials", onchange: e => { S.g.settings.profile = e.target.value.trim(); touch(); } })),
+      el("div", { class: "f" }, el("label", {}, "Role to assume (optional)"), el("input", { value: S.g.settings.role_arn || "", placeholder: "arn:aws:iam::123456789012:role/…", onchange: e => { S.g.settings.role_arn = e.target.value.trim(); touch(); } })),
+      el("p", { class: "muted" }, "Select a resource on the canvas to edit it."),
+      el("button", { class: "danger", onclick: deleteProject }, "Delete this project"));
+  }
+  const sp = spec(n), kids = [];
+  kids.push(el("div", { class: "row", style: "margin-bottom:10px" }, el("img", { src: iconUrl(iconFor(n)), width: 32, height: 32, alt: "" }),
+    el("div", {}, el("div", { style: "font-weight:600" }, sp.label), el("div", { class: "muted mono", style: "font-size:11px" }, n.type))));
+  kids.push(el("div", { class: "f" }, el("label", {}, "Name (Terraform identifier)"),
+    el("input", { value: n.name, onchange: e => {
+      const v = e.target.value.trim();
+      if (!/^[A-Za-z_][A-Za-z0-9_-]*$/.test(v)) { toast("Names start with a letter or underscore and use letters, digits, - or _."); e.target.value = n.name; return; }
+      if (S.g.nodes.some(o => o !== n && o.type === n.type && o.name === v)) { toast("Another " + sp.label + " already uses that name."); e.target.value = n.name; return; }
+      n.name = v; touch(); renderCanvas(); } })));
+  for (const at of sp.attrs) {
+    if (!shown(at, n)) continue;
+    if (at.kind === "bool") kids.push(el("label", { class: "row f" }, editor(n, at), at.label));
+    else kids.push(el("div", { class: "f" }, el("label", {}, at.label + (at.required ? " *" : "")), editor(n, at)));
+  }
+  if (sp.ports.length) {
+    kids.push(el("h4", {}, "Connections"));
+    for (const port of sp.ports) {
+      const es = S.g.edges.filter(e => e.to === n.id && e.port === port.key);
+      kids.push(el("div", { class: "f" }, el("label", {}, `${port.label}${port.required ? " *" : ""}`),
+        es.length ? es.map(e => el("div", { class: "row", style: "margin-bottom:3px" },
+          el("button", { style: "flex:1;text-align:left", onclick: () => { S.sel = e.from; render(); } }, node(e.from)?.name || "?"),
+          el("button", { class: "x", title: "Disconnect", onclick: () => { S.g.edges = S.g.edges.filter(x => x !== e); touch(); render(); } }, "×")))
+          : el("div", { class: "muted" }, "Not connected. Drag the blue dot from a " + port.target.map(t => S.types[t]?.label || t).join(" / ") + " onto this one.")));
+    }
+  }
+  const used = S.g.edges.filter(e => e.from === n.id).length;
+  if (used) kids.push(el("div", { class: "muted", style: "margin-top:6px" }, `Used by ${used} resource${used > 1 ? "s" : ""}.`));
+  const pb = problems(n.id);
+  if (pb.length) { kids.push(el("h4", {}, "Issues")); pb.forEach(i => kids.push(el("div", { class: "issue " + i.sev }, i.msg))); }
+  kids.push(el("div", { class: "row", style: "margin-top:14px" },
+    el("button", { onclick: () => dupDialog(n) }, isFrame(n) ? "Duplicate with contents" : "Duplicate"),
+    el("button", { class: "danger", onclick: () => removeNode(n.id) }, "Delete")));
+  p.replaceChildren(...kids);
+}
+function dupDialog(n) {
+  const suffix = el("input", { value: "copy" }), cidr = el("input", { placeholder: "e.g. 10.1.0.0/16 (optional)" });
+  $("#box").replaceChildren(el("h3", { style: "margin-top:0" }, `Duplicate ${n.name}`),
+    el("p", { class: "muted" }, "Everything inside is copied and re-wired. Names get the suffix; Elastic IPs are not shared."),
+    el("div", { class: "f" }, el("label", {}, "Name suffix"), suffix),
+    n.type === "aws_vpc" ? el("div", { class: "f" }, el("label", {}, "New VPC CIDR"), cidr) : "",
+    el("div", { class: "row" }, el("button", { class: "primary", onclick: async () => {
+      try {
+        const r = await api("POST", `/project/${S.pid}/duplicate`, { graph: S.g, node_id: n.id, suffix: suffix.value, cidr: cidr.value.trim() });
+        S.g = r.graph; closeDlg(); touch(); render(); fit();
+        toast(`Created ${r.created?.length ?? "new"} resources.` + (r.warnings?.length ? " " + r.warnings.join(" ") : ""));
+      } catch (e) { fail(e); }
+    } }, "Duplicate"), el("button", { onclick: closeDlg }, "Cancel")));
+  $("#dlg").style.display = "flex";
+}
+async function deleteProject() {
+  if (!confirm(`Delete project "${S.g.project?.name || S.pid}"? Local files are removed; real AWS resources are not touched.`)) return;
+  try {
+    await api("DELETE", "/project/" + S.pid); S.pid = null; S.g = null; await refreshProjects();
+    if (S.projects.length) await openProject(S.projects[0].id); else { render(); newProjectDialog(); }
+  } catch (e) { fail(e); }
+}
+
+/* code pane */
+function paneCode(p) {
+  const hcl = S.an?.hcl || "";
+  const ta = el("textarea", { rows: 26, spellcheck: "false", style: "width:100%" });
+  ta.value = S.codeDraft ?? hcl;
+  const apply = el("button", { class: "primary", disabled: ta.value === hcl, onclick: () => applyCode(ta.value) }, "Apply code to diagram");
+  ta.addEventListener("input", () => { S.codeDraft = ta.value; apply.disabled = ta.value === hcl; });
+  const kids = [];
+  if (S.an?.gen_error) kids.push(el("div", { class: "issue error" }, "Could not generate Terraform: " + S.an.gen_error));
+  kids.push(el("p", { class: "muted", style: "margin-top:0" }, "Generated Terraform. Edit it and apply: the diagram follows the code. Resources Orcastrator doesn't model are kept as raw blocks."));
+  kids.push(ta, el("div", { class: "row", style: "margin-top:8px;flex-wrap:wrap" }, apply,
+    el("button", { onclick: () => { S.codeDraft = null; renderSide(); } }, "Reset"),
+    el("button", { onclick: () => applyCode(ta.value, "import") }, "Replace diagram")));
+  if (S.report) kids.push(reportView(S.report));
+  p.replaceChildren(...kids);
+}
+async function applyCode(text, mode, resolutions) {
+  try {
+    const r = mode === "import"
+      ? await api("POST", `/project/${S.pid}/import`, { graph: S.g, text, mode: "replace" })
+      : await api("POST", `/project/${S.pid}/reconcile`, { graph: S.g, text, base_hash: S.an?.hash, resolutions: resolutions || {} });
+    if (!r.ok) { S.report = { conflicts: r.conflicts, text, mode, res: resolutions || {} }; return renderSide(); }
+    S.g = r.graph; S.report = { done: r.report, parse: r.parse }; S.codeDraft = null; S.sel = null;
+    touch(); render();
+  } catch (e) { fail(e); }
+}
+function reportView(rep) {
+  if (rep.conflicts) return el("div", {}, el("h4", {}, "Needs your decision"), ...rep.conflicts.map(c => el("div", { class: "issue" }, c.msg,
+    el("div", { class: "row", style: "margin-top:6px" }, ...(c.choices || ["apply"]).map(ch => el("button", { onclick: () => {
+      const res = Object.assign({}, rep.res, { [c.key || c.kind]: ch === "apply" ? "apply" : ch }); applyCode(rep.text, rep.mode, res); } }, ch === "apply" ? "Apply anyway" : ch))))));
+  const r = rep.done, rows = [["added", "Added"], ["changed", "Changed"], ["deleted", "Removed"], ["renamed", "Renamed"], ["rewired", "Rewired"], ["raw", "Kept as raw"]];
+  return el("div", {}, el("h4", {}, "Last apply"), el("div", { class: "muted" }, `${r.unchanged} unchanged`),
+    ...rows.filter(([k]) => r[k]?.length).map(([k, l]) => el("div", {}, el("b", {}, `${l}: `), r[k].map(x => x.addr || x.new || x.id).join(", "))),
+    ...(r.warnings || []).map(w => el("div", { class: "issue" }, typeof w === "string" ? w : JSON.stringify(w))));
+}
+
+/* issues pane */
+function paneIssues(p) {
+  const is = S.an?.issues || [];
+  if (!is.length) return p.replaceChildren(el("p", { class: "muted" }, "No issues. Plan and apply are unblocked."));
+  p.replaceChildren(...is.map(i => {
+    const n = node(i.node);
+    return el("div", { class: "issue " + i.sev, onclick: () => { if (n) { S.sel = n.id; S.tab = "inspect"; render(); } } }, i.msg,
+      el("div", {}, el("small", {}, `${i.sev} on ${n ? n.type + "." + n.name : "project"}`)));
+  }));
+}
+
+/* run pane */
+function paneRun(p) {
+  const kids = [], tf = S.env.terraform, busy = S.job && S.job.status === "running";
+  kids.push(el("p", { class: "muted", style: "margin-top:0" }, tf ? `${/^(terraform|opentofu)\b/i.test(tf) ? tf : "Terraform " + tf} found.` : "Terraform isn't installed on this machine. You can still design and export the code."));
+  kids.push(el("div", { class: "row", style: "flex-wrap:wrap" },
+    ...["init", "validate", "plan", "apply"].map(a => el("button", { class: a === "apply" ? "primary" : "", disabled: !tf || busy, onclick: () => runAction(a) }, a)),
+    el("button", { class: "danger", disabled: !tf || busy, onclick: destroyAction }, "destroy")));
+  if (S.an?.errors) kids.push(el("div", { class: "issue error", style: "margin-top:8px" }, `${S.an.errors} blocking issue(s): fix the red resources before plan or apply.`));
+  const shown = S.pastRun || S.job;
+  if (shown) {
+    const logNodes = ls => ls.map(l => el("span", { class: "l" + (l.s || "out") }, (typeof l === "string" ? l : l.x) + "\n"));
+    kids.push(el("h4", { style: "display:flex;align-items:center;gap:8px" }, `${shown.action}: `, el("span", { class: "jst " + shown.status }, shown.status),
+      S.pastRun ? el("span", { class: "muted", style: "font-weight:400;font-size:11px" }, fmtWhen(shown.started)) : "",
+      S.pastRun ? el("button", { style: "margin-left:auto", onclick: () => { S.pastRun = null; renderSide(); } }, "Back to latest") : ""));
+    kids.push(el("pre", { class: "log", id: "log" }, ...logNodes(shown.lines || [])));
+  }
+  if (S.histFor !== S.pid) loadHist();
+  kids.push(el("h4", { style: "margin-bottom:0" }, "Run history"));
+  kids.push(S.hist && S.hist.length
+    ? el("div", { class: "hist" }, ...S.hist.map(h => el("button", { class: S.pastRun && S.pastRun.id === h.id ? "cur" : "", title: "Show this run's log", onclick: () => openRun(h.id) },
+        el("b", {}, h.action), el("span", { class: "jst " + h.status }, h.status),
+        el("span", { class: "hw" }, fmtWhen(h.started) + (h.ended ? ` · ${Math.max(0, Math.round(h.ended - h.started))}s` : "")))))
+    : el("p", { class: "muted", style: "margin:6px 0" }, S.histFor === S.pid ? "Nothing run yet. Your init, plan, apply and destroy runs will be listed here." : "Loading…"));
+  p.replaceChildren(...kids);
+  const lg = $("#log"); if (lg) lg.scrollTop = lg.scrollHeight;
+}
+const fmtWhen = t => t ? new Date(t * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+async function loadHist() {
+  const pid = S.pid; S.histFor = pid;
+  try { const r = await api("GET", `/project/${pid}/runs`); if (S.pid !== pid) return; S.hist = r.runs || []; if (S.tab === "run") renderSide(); }
+  catch (e) { S.hist = S.hist || []; }
+}
+async function openRun(id) {
+  try {
+    const r = await api("GET", `/project/${S.pid}/runs?id=${id}`);
+    S.pastRun = (S.job && S.job.id === id) ? null : r.run; renderSide();
+    const lg = $("#log"); if (lg) lg.scrollTop = 0;
+  } catch (e) { fail(e); }
+}
+async function runAction(action, confirmId) {
+  try {
+    await save();
+    const r = await api("POST", `/project/${S.pid}/run`, { graph: S.g, action, confirm: confirmId });
+    S.job = r.job; S.pastRun = null; S.tab = "run"; renderTabs(); renderSide(); poll(); loadHist();
+  } catch (e) { fail(e); }
+}
+function destroyAction() {
+  const c = prompt(`This deletes real AWS resources. Type the project id (${S.pid}) to confirm.`);
+  if (c) runAction("destroy", c);
+}
+function poll() {
+  clearInterval(S.polling);
+  S.polling = setInterval(async () => {
+    try {
+      const since = S.job?.lines?.length || 0;
+      const r = await api("GET", `/project/${S.pid}/job?since=${since}`);
+      if (!r.job) return clearInterval(S.polling);
+      S.job.lines = (S.job.lines || []).concat(r.job.lines || []); S.job.status = r.job.status; S.run = r.run || S.run;
+      if (S.tab === "run") renderSide();
+      if (r.job.status !== "running") { clearInterval(S.polling); loadHist(); }
+    } catch (e) { clearInterval(S.polling); fail(e); }
+  }, 900);
+}
+
+/* ---------- header wiring ---------- */
+$("#proj").onchange = async e => { if (e.target.value) { await save(); openProject(e.target.value).catch(fail); } };
+$("#newp").onclick = newProjectDialog;
+$("#dlg").addEventListener("pointerdown", e => { if (e.target.id === "dlg" && S.pid) closeDlg(); });
+$("#pname").onchange = e => { if (S.g) { S.g.project.name = e.target.value.slice(0, 80); touch(); setTimeout(refreshProjects, 900); } };
+$("#region").onchange = e => { if (S.g) { S.g.settings.region = e.target.value; touch(); renderSide(); } };
+$("#auth").onclick = async () => { try { const r = await api("POST", "/aws/check", { profile: S.g?.settings.profile || "", region: S.g?.settings.region || "us-east-1" }); toast(r.msg, 7000); } catch (e) { fail(e); } };
+$("#layout").onclick = async () => { if (!S.g) return; try { S.g = (await api("POST", `/project/${S.pid}/layout`, { graph: S.g })).graph; touch(); render(); fit(); } catch (e) { fail(e); } };
+$("#snap").onclick = async () => { if (!S.g) return; const label = prompt("Snapshot label (optional)"); if (label === null) return; try { await save(); await api("POST", `/project/${S.pid}/versions`, { graph: S.g, label }); toast("Snapshot saved."); } catch (e) { fail(e); } };
+$("#vers").onclick = async () => {
+  if (!S.g) return;
+  try {
+    const { versions } = await api("GET", `/project/${S.pid}/versions`);
+    $("#box").replaceChildren(el("h3", { style: "margin-top:0" }, "History"),
+      versions.length ? versions.slice().reverse().map(v => el("div", { class: "row", style: "margin-bottom:6px" },
+        el("span", { style: "flex:1" }, `${v.label || "snapshot"} `, el("small", { class: "muted mono" }, `${v.ts} · ${v.nodes} resources`)),
+        el("button", { onclick: async () => { try { const r = await api("POST", `/project/${S.pid}/restore`, { version: v.version }); S.g = r.graph; S.an = r.analysis; closeDlg(); render(); fit(); } catch (e) { fail(e); } } }, "Restore")))
+        : el("p", { class: "muted" }, "No snapshots yet."),
+      el("button", { onclick: closeDlg }, "Close"));
+    $("#dlg").style.display = "flex";
+  } catch (e) { fail(e); }
+};
+$("#exp").onchange = async e => {
+  const kind = e.target.value; e.target.value = ""; if (!kind || !S.pid) return;
+  try {
+    await save();
+    const r = await rawApi("GET", `/project/${S.pid}/export?kind=${kind}`);
+    if (!r.ok) throw new Error(await r.text());
+    const cd = r.headers.get("Content-Disposition") || "", name = (/filename="([^"]+)"/.exec(cd) || [])[1] || "export";
+    const url = URL.createObjectURL(await r.blob());
+    const a = el("a", { href: url, download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+  } catch (err) { fail(err); }
+};
+addEventListener("beforeunload", e => { if (S.dirty) { e.preventDefault(); e.returnValue = ""; } });
+/* ---------- platforms, home, resize, auto-wire, library ---------- */
+const COL={aws:"#ff9900",azure:"#3a96ff",gcp:"#34a853",docker:"#2496ed",kubernetes:"#6d8dff",loom:"#c084fc",orca:"#19d3c5"};
+var SIZE={aws_vpc:[760,440],aws_subnet:[300,220]};
+const show=id=>document.querySelectorAll(".view").forEach(v=>v.classList.toggle("on",v.id===id));
+function useProvider(name){
+  const s=S.schemas[name]; S.schema=s; S.provider=name;
+  for(const t of s.types){S.types[t.tf]=t; if(t.container&&!SIZE[t.tf])SIZE[t.tf]=[520,320];}
+  S.types.raw=s.raw;
+  $("#region").replaceChildren(...(s.regions||[]).map(r=>el("option",{value:r},r)));
+  $("#provlogo").src=iconUrl(s.icon); renderPalette();
+}
+renderPalette=function(){
+  const p=$("#palette"); p.replaceChildren(el("button",{class:"libbtn",onclick:openLib},"All AWS icons"));
+  for(const c of S.schema.categories){
+    p.append(el("div",{class:"cat"},c.id));
+    for(const t of S.schema.types.filter(t=>t.category===c.id)){
+      const it=el("div",{class:"pal",draggable:"true",onclick:()=>addNode(t.tf,centre())},el("img",{src:iconUrl(t.icon),alt:""}),el("span",{class:"t"},t.label));
+      it.ondragstart=e=>e.dataTransfer.setData("text/orca",t.tf); p.append(it);
+    }
+  }
+};
+const centre=()=>{const r=$("#stage").getBoundingClientRect();return toWorld(r.left+r.width/2,r.top+r.height/2)};
+/* auto-wire: anything inside a container links both ways, unless unlinked */
+const blocked=(f,t,p)=>(S.g.nolink||[]).some(x=>x.from===f&&x.to===t&&x.port===p);
+function autowire(){
+  const all=S.g.nodes;
+  for(const f of all.filter(isFrame)){
+    const kids=all.filter(n=>n!==f&&inside(rect(n),rect(f)));
+    for(const own of kids) for(const src of [f,...kids]){
+      if(src===own)continue;
+      for(const p of spec(own).ports){
+        if(!p.target.includes(src.type)||blocked(src.id,own.id,p.key))continue;
+        if(S.g.edges.some(e=>e.to===own.id&&e.port===p.key))continue;
+        if([f,...kids].filter(c=>c!==own&&p.target.includes(c.type)).length>1)continue;
+        link(src.id,own.id,p.key);
+      }
+    }
+  }
+}
+const add0=addNode; addNode=function(tf,pos){add0(tf,pos); if(S.pid){autowire();touch();render();}};
+const unl=()=>S.g.edges.map(e=>({...e}));
+let before=[];
+$("#pane").addEventListener("click",e=>{if(e.target.title!=="Disconnect")return;
+  const now=new Set(S.g.edges.map(x=>x.id));
+  (S.g.nolink=S.g.nolink||[]).push(...before.filter(x=>!now.has(x.id)).map(({from,to,port})=>({from,to,port})));touch();});
+$("#pane").addEventListener("click",()=>before=unl(),true);
+const con0=connect; connect=function(a,b,ev){S.g.nolink=(S.g.nolink||[]).filter(x=>!([a,b].includes(x.from)&&[a,b].includes(x.to)));con0(a,b,ev)};
+$("#stage").addEventListener("pointerup",()=>setTimeout(()=>{if(S.g&&S.dirty){autowire();touch();render();}}));
+/* resize handles + library icons */
+const rc0=renderCanvas; renderCanvas=function(){
+  rc0(); if(!S.g)return;
+  for(const d of $("#nodes").children){
+    const n=node(d.dataset.id);
+    if(!isFrame(n)){d.style.width=(n.w||190)+"px";d.style.height=(n.h||64)+"px";const i=d.querySelector("img");i.src=nodeIcon(n);
+      const s=Math.max(24,Math.min(rect(n).h-20,rect(n).w/3));i.style.width=i.style.height=s+"px";}
+    const z=el("span",{class:"rz",title:"Drag to resize"});
+    z.onpointerdown=e=>{e.stopPropagation();const x=e.clientX,y=e.clientY,r=rect(n);
+      const mv=m=>{n.w=Math.round(Math.max(110,r.w+(m.clientX-x)/S.view.k));n.h=Math.round(Math.max(52,r.h+(m.clientY-y)/S.view.k));d.style.width=n.w+"px";d.style.height=n.h+"px";renderEdges()};
+      const up=()=>{removeEventListener("pointermove",mv);removeEventListener("pointerup",up);autowire();touch();render()};
+      addEventListener("pointermove",mv);addEventListener("pointerup",up);};
+    d.append(z);
+  }
+};
+async function openLib(){
+  S.lib=S.lib||await (await fetch("/static/icons/index.json")).json();
+  const box=$("#lib"),grid=el("div",{id:"lgrid"}),q=el("input",{placeholder:"Search icons"});
+  const draw=()=>{const hit=[];for(const g of Object.values(S.lib))for(const l of Object.values(g))if(Array.isArray(l))hit.push(...l.filter(i=>i.n.toLowerCase().includes(q.value.toLowerCase())));
+    grid.replaceChildren(...hit.slice(0,200).map(i=>el("div",{class:"li",onclick:()=>{const p=centre(),id="n_"+rid();
+      S.g.nodes.push({id,type:"orca_icon",name:slug(i.n)+"_"+rid().slice(0,3),attrs:{icon:"lib/"+i.f},extra:[],x:Math.round(p.x),y:Math.round(p.y),w:190,h:64});box.classList.remove("on");touch();render()}},
+      el("img",{src:"/static/icons/lib/"+i.f,loading:"lazy"}),el("span",{},i.n))))};
+  q.oninput=draw;box.replaceChildren(el("div",{class:"lh"},el("button",{onclick:()=>box.classList.remove("on")},"Close"),q),grid);box.classList.add("on");draw();
+}
+const open0=openProject; openProject=async function(pid){
+  const r=await api("GET","/project/"+pid); useProvider(r.graph.settings.provider||"aws"); await open0(pid); show("app");
+};
+function goHome(){
+  clearInterval(orcaTimer);
+  show("home");
+  $("#cards").replaceChildren(...[...Object.values(S.schemas),{name:"loom",label:"Loom"},{name:"orca",label:"Orca"}].map(s=>el("button",{class:"sec",style:"--c:"+COL[s.name],onclick:e=>portal(e,s)},
+    el("h3",{},s.label),el("p",{},s.name==="orca"?"Docker control panel. Starts when you open it":s.name==="loom"?"Git & GitHub web UI":S.projects.filter(p=>(p.provider||"aws")===s.name).length+" project(s)"))));
+}
+function portal(e,s){
+  const o=el("div",{class:"portal",style:`left:${e.clientX}px;top:${e.clientY}px;background:${COL[s.name]}`});document.body.append(o);
+  requestAnimationFrame(()=>requestAnimationFrame(()=>o.classList.add("go")));
+  setTimeout(()=>{hub(s);o.classList.add("out");setTimeout(()=>o.remove(),500)},620);
+}
+function hub(s){
+  if(s.name==="orca")return orcaView();
+  if(s.name==="loom")return loomView();
+  show("hub");$("#hub").style.setProperty("--c",COL[s.name]);
+  const top=el("div",{class:"hubtop"},el("button",{onclick:goHome},"⌂ Home"),el("h2",{},s.label),el("span",{class:"sp",style:"flex:1"}),el("button",{onclick:orcaView},"Orca"));
+  const name=el("input",{placeholder:"Project name(s), comma separated"});
+  const make=async t=>{try{let id;for(const nm of (name.value||"my-infra").split(",").map(x=>x.trim()).filter(Boolean))id=(await api("POST","/projects",{name:nm,template:t,provider:s.name})).graph.project.id;
+    await refreshProjects();if(id)await openProject(id)}catch(x){fail(x)}};
+  $("#hubin").replaceChildren(top,name,el("div",{class:"tplrow"},...S.templates.filter(t=>t.provider==="*"||t.provider===s.name).map(t=>el("button",{onclick:()=>make(t.id)},"New: "+t.name))),
+    el("div",{class:"pgrid"},...S.projects.filter(p=>(p.provider||"aws")===s.name).map(p=>el("button",{class:"pcard",onclick:()=>openProject(p.id).catch(fail)},p.name||p.id))));
+}
+/* ---- Orca (Docker panel): opening this page starts the tool ---- */
+let orcaTimer=null,orcaFrame=null,orcaObs=null;
+async function orcaView(){
+  show("orcav");clearInterval(orcaTimer);orcaFrame=null;
+  const body=$("#orcabody"),pill=$("#orcapill"),tab=$("#orcatab"),stop=$("#orcastop");
+  $("#orcahome").onclick=goHome;
+  if(typeof tsw==="function")$("#orcath").replaceChildren(tsw());
+  const curTheme=()=>document.documentElement.dataset.theme||"dark";
+  const sendTheme=()=>{const f=$("#orcabody iframe");if(f&&f.contentWindow&&orcaFrame){try{f.contentWindow.postMessage({orcaTheme:curTheme()},new URL(orcaFrame).origin)}catch(x){}}};
+  if(orcaObs)orcaObs.disconnect();
+  orcaObs=new MutationObserver(()=>{if(!$("#orcav").classList.contains("on")){orcaObs.disconnect();return}sendTheme()});
+  orcaObs.observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});
+  let held=false;
+  stop.onclick=async()=>{try{await api("POST","/panel/stop");orcaFrame=null;held=true;clearInterval(orcaTimer);orcaTimer=setInterval(tick,1000);tick()}catch(x){fail(x)}};
+  const msg=(title,text,...more)=>{orcaFrame=null;body.replaceChildren(el("div",{class:"orcamsg"},el("h3",{},title),el("p",{},text),...more))};
+  const logbox=l=>l&&l.length?el("pre",{},l.join("\n")):"";
+  let starting=false;
+  async function tick(){
+    if(!$("#orcav").classList.contains("on")){clearInterval(orcaTimer);return}
+    let st;try{st=await api("GET","/panel")}catch(x){return msg("Cannot reach Orcastrator",x.message)}
+    pill.textContent=st.state.replace("_"," ");pill.className="pill "+({running:"ok",starting:"warn",installing:"warn",error:"err"}[st.state]||"");
+    tab.hidden=stop.hidden=st.state!=="running"&&st.state!=="starting";
+    if(st.state==="running"){
+      if(orcaFrame!==st.url){orcaFrame=st.url;body.replaceChildren(el("iframe",{src:st.url+"&theme="+curTheme(),title:"Orca",onload:sendTheme}));tab.onclick=()=>window.open(st.url,"_blank","noopener")}
+      return clearInterval(orcaTimer);
+    }
+    if(st.state==="stopped"&&held){clearInterval(orcaTimer);return msg("Orca is stopped","Orcastrator keeps running as normal. Start Orca again whenever you need it.",el("button",{class:"primary",onclick:()=>{held=false;starting=false;clearInterval(orcaTimer);orcaTimer=setInterval(tick,1000);tick()}},"Start Orca"))}
+    if(st.state==="stopped"&&!starting){starting=true;try{await api("POST","/panel/start")}catch(x){starting=false;return msg("Orca could not start",x.message)}return}
+    if(st.state==="starting"||st.state==="stopped")return msg("Starting Orca…","Launching the panel on a local port.",logbox(st.log));
+    clearInterval(orcaTimer);
+    if(st.state==="needs_setup")return msg("One-time setup","Orca runs as its own small server and needs a few Python packages (FastAPI, Docker SDK and friends). They go into a private virtual environment under ~/.orcastrator, and nothing else on your system is touched.",
+      st.supported===false?el("p",{},"This Python is "+st.python+". Orca needs 3.10 or newer."):el("button",{class:"primary",onclick:async()=>{try{await api("POST","/panel/install");orcaTimer=setInterval(tick,1000);tick()}catch(x){fail(x)}}},"Set up Orca"));
+    if(st.state==="installing"){orcaTimer=setInterval(tick,1000);return msg("Installing…","This takes a minute the first time.",logbox(st.log))}
+    if(st.state==="error")return msg("Something went wrong",st.error||"",logbox(st.log),el("button",{onclick:async()=>{starting=false;try{await api("POST","/panel/stop")}catch(x){}orcaTimer=setInterval(tick,1000);tick()}},"Try again"));
+    msg("Orca is unavailable",st.error||"");
+  }
+  orcaTimer=setInterval(tick,1000);tick();
+}
+newProjectDialog=()=>hub(S.schemas[S.provider]);
+boot=async function(){
+  const st=await api("GET","/state");S.templates=st.templates;S.env=st.env;S.projects=st.projects;
+  for(const s of st.providers)S.schemas[s.name]=s;
+  useProvider("aws");fillProjects();goHome();
+  ["Cloud DevOps","All in one containerization, orchestration","Continuous integration, continuous delivery","Infrastructure as code","GitOps","Observability"].forEach((t,i)=>
+    $("#floaters").append(el("span",{class:"fl",style:`left:${(i*29)%80}%;--dur:${24+i*3}s;--dl:-${i*5}s;font-size:${15+i%3*6}px`},t)));
+};
+$("#orcabtn").onclick=async()=>{try{await save()}catch(x){fail(x)}orcaView()};
+$("#homebtn").onclick=$("#brand").onclick=async()=>{await save();await refreshProjects();goHome()};
+</script>
+<script src="/static/dash.js"></script>
+<script src="/static/loom.js"></script>
+<script src="/static/router.js"></script>
+<script>boot().catch(fail);</script>
+</body>
+</html>

@@ -1,0 +1,27 @@
+/* Loom inside Orcastrator: page-level styles.
+   Loom's own UI lives in a shadow root (see loom.js + loom-ui.css) so its class names cannot clash with
+   Orcastrator's. This file only (1) makes the Loom view, (2) maps Orcastrator's theme variables to Loom's
+   colour tokens, so the Light/Dark switch restyles Loom with everything else. */
+
+@property --lm-ac{syntax:"<color>";inherits:true;initial-value:#8b6cff}
+
+#loomv{background:var(--hb,var(--abyss));color:var(--ht,var(--text));flex-direction:column;
+  /* tokens, dark */
+  --lm-bg:var(--hb);--lm-panel:var(--hc);--lm-line:#ffffff1c;--lm-bd:var(--edge2,#3d444d);
+  --lm-tx:var(--ht);--lm-dim:var(--hd);--lm-ac2:#22b8c7;--lm-add:#4cc26b;--lm-dg:#ff7b72;--lm-warn:#e3b341;
+  --lm-hov:#ffffff0d;--lm-in:#0006;--lm-grid:255,255,255;--lm-vig:#000a;
+  --lm-ac:var(--ha);transition:--lm-ac 1.4s}
+#loomv.on{display:flex}
+
+/* tokens, light */
+[data-theme=light] #loomv{--lm-line:#cfd4e6;--lm-ac2:#0e7490;--lm-add:#17692b;--lm-dg:#b4231f;--lm-warn:#8a5a00;
+  --lm-hov:#1b1f2e0d;--lm-in:#f6f7fc;--lm-grid:30,40,110;--lm-vig:#7c5cff1a}
+
+/* the accent follows the repo: clean = teal, uncommitted changes = amber, conflict = red */
+#loomv[data-state=clean]{--lm-ac:var(--lm-ac2)}
+#loomv[data-state=dirty]{--lm-ac:var(--lm-warn)}
+#loomv[data-state=conflict]{--lm-ac:var(--lm-dg)}
+
+#loomv .orcabar h2 .cl{width:24px;height:24px;margin-right:9px;vertical-align:-6px}
+#loomhost{position:relative;flex:1;min-height:0}
+@media (prefers-reduced-motion:reduce){#loomv{transition:none}}
