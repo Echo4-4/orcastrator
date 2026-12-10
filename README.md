@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # Orcastrator (AWS phase)
 
 Draw your AWS infrastructure, get real Terraform. Edit the Terraform and the diagram follows.
@@ -64,3 +65,6 @@ nothing to install. It uses Orcastrator's own address and per-run token, and fol
   (Loom's own styles, kept in a shadow root so they cannot clash with Orcastrator's) and static/loom.css (theme bridge).
 - Tests: `python3 -m unittest discover -s tests -v`
 
+=======
+hi
+>>>>>>> e8f706106ba370b661715fbca14e553a6669d7c7
