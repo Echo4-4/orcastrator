@@ -1022,7 +1022,7 @@ async function orcaView(){
     if(st.state==="stopped"&&!starting){starting=true;try{await api("POST","/panel/start")}catch(x){starting=false;return msg("Orca could not start",x.message)}return}
     if(st.state==="starting"||st.state==="stopped")return msg("Starting Orca…","Launching the panel on a local port.",logbox(st.log));
     clearInterval(orcaTimer);
-    if(st.state==="needs_setup")return msg("One-time setup","Orca runs as its own small server and needs a few Python packages (FastAPI, Docker SDK and friends). They go into a private virtual environment under ~/.orcastrator, and nothing else on your system is touched.",
+    if(st.state==="needs_setup")return msg("One-time setup","Orca runs as its own small server and needs a few Python packages (FastAPI, the Docker SDK, SSH support for remote servers and friends). They go into a private virtual environment under ~/.orcastrator, and nothing else on your system is touched.",
       st.supported===false?el("p",{},"This Python is "+st.python+". Orca needs 3.10 or newer."):el("button",{class:"primary",onclick:async()=>{try{await api("POST","/panel/install");orcaTimer=setInterval(tick,1000);tick()}catch(x){fail(x)}}},"Set up Orca"));
     if(st.state==="installing"){orcaTimer=setInterval(tick,1000);return msg("Installing…","This takes a minute the first time.",logbox(st.log))}
     if(st.state==="error")return msg("Something went wrong",st.error||"",logbox(st.log),el("button",{onclick:async()=>{starting=false;try{await api("POST","/panel/stop")}catch(x){}orcaTimer=setInterval(tick,1000);tick()}},"Try again"));

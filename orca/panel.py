@@ -53,7 +53,7 @@ class Panel:
         py = self.python()
         if not py.exists():
             return False
-        r = subprocess.run([str(py), "-c", "import fastapi, uvicorn, docker, sqlmodel, yaml, multipart"],
+        r = subprocess.run([str(py), "-c", "import fastapi, uvicorn, docker, sqlmodel, yaml, multipart, paramiko"],
                            capture_output=True, timeout=60)
         return r.returncode == 0
 

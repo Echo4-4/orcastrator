@@ -31,6 +31,9 @@ the "Server ›" link on the instance's row in the project's Resources tab).
 3. Run Docker commands in the **Console** (each runs over ssh on the server), or press **Add to Orca** to manage the server's
    containers, images and volumes from the Orca page like any other host.
 
+**Add to Orca** also adds the server's host key to `~/.ssh/known_hosts` (what answering "yes" to ssh's first-contact question does),
+because Orca's ssh runs without a terminal and cannot ask. It skips this if the host is already known.
+
 Notes: the console is one command at a time, not a full terminal (a copyable `ssh` line is shown for that). The address comes from the
 project's terraform.tfstate, so it changes if the instance is stopped and started without an Elastic IP; Orca's saved host
 must then be re-added. Needs the system `ssh` program. Code: orca/servers.py, static/servers.js, static/servers.css.
@@ -96,6 +99,10 @@ Orcastrator; everything else in Orcastrator runs as before.
 - "Stop Orca" shuts it down. It also stops when Orcastrator exits. Leaving the page keeps it running.
 - The panel code lives in orca_panel/ (its own README: how it works, tests). Orcastrator launches it via
   orca/panel.py. Panel data is kept in ~/.orcastrator/orca.
+- Orca reaches a remote server (the **Add to Orca** button on the Servers page) over `ssh://`, which needs the `paramiko` package
+  even though the system `ssh` does the connecting. If you set Orca up before this was added, the Orca page asks for the
+  one-time setup again: press **Set up Orca** (it only adds what is missing), then open Orca again. Stop Orca first if it is running.
+  By hand: `~/.orcastrator/orca-venv/bin/pip install paramiko` (`Scripts\\pip` on Windows), then Stop and reopen Orca.
 - Orca talks to Docker through the local socket, so your user needs permission to use Docker.
 
 ### Port links

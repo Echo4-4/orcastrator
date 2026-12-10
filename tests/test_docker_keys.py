@@ -143,5 +143,44 @@ class KeyUpload(unittest.TestCase):
         self.assertFalse(d["server"]["key_uploaded"])
 
 
+class TrustHost(unittest.TestCase):
+    """Add to Orca adds the server's host key to ~/.ssh/known_hosts so Orca's terminal-less ssh does not stall."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        t = Path(self.tmp.name)
+        (t / "bin").mkdir()
+        (t / "bin" / "ssh-keyscan").write_text('#!/bin/sh\nif [ "$FAKE_SCAN" = none ]; then exit 0; fi\necho "|1|abc= ssh-ed25519 AAAAfake"\n')
+        (t / "bin" / "ssh-keygen").write_text('#!/bin/sh\ngrep -q "^|1|abc=" "$4" 2>/dev/null && echo found\nexit 0\n')
+        for f in (t / "bin").iterdir():
+            f.chmod(0o755)
+        self.env = {k: os.environ.get(k) for k in ("HOME", "PATH", "FAKE_SCAN")}
+        os.environ["HOME"] = str(t / "home")
+        os.environ["PATH"] = f"{t / 'bin'}:{self.env['PATH']}"
+        os.environ.pop("FAKE_SCAN", None)
+        from orca.servers import Servers
+        self.srv = Servers.__new__(Servers)
+        self.kh = t / "home" / ".ssh" / "known_hosts"
+
+    def tearDown(self):
+        for k, v in self.env.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        self.tmp.cleanup()
+
+    def test_adds_key_once(self):
+        self.assertIn("known_hosts", self.srv._trust_host("203.0.113.9"))
+        self.assertEqual(self.kh.read_text().count("ssh-ed25519"), 1)
+        self.assertEqual(self.srv._trust_host("203.0.113.9"), "")        # already trusted: nothing added
+        self.assertEqual(self.kh.read_text().count("ssh-ed25519"), 1)
+
+    def test_unreachable_server_gives_manual_step(self):
+        os.environ["FAKE_SCAN"] = "none"
+        self.assertIn("ssh 203.0.113.9", self.srv._trust_host("203.0.113.9"))
+        self.assertFalse(self.kh.exists())
+
+
 if __name__ == "__main__":
     unittest.main()

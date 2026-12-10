@@ -423,6 +423,29 @@ class Servers:
         except (urllib.error.URLError, OSError) as e:
             raise RuntimeError(f"Could not reach the Orca panel: {e}") from None
 
+    def _trust_host(self, ip):
+        """Orca's ssh has no terminal, so it cannot ask "trust this host?" on first contact. Do what answering yes
+        would: add the server's host key to ~/.ssh/known_hosts (unless it is already there). Returns a note for the page."""
+        manual = f"Run `ssh {ip}` once in a terminal and answer yes, so Orca's ssh trusts this server."
+        kh = Path.home() / ".ssh" / "known_hosts"
+        try:
+            if kh.is_file() and shutil.which("ssh-keygen"):
+                f = subprocess.run(["ssh-keygen", "-F", ip, "-f", str(kh)], capture_output=True, text=True, timeout=10)
+                if f.stdout.strip():
+                    return ""
+            if not shutil.which("ssh-keyscan"):
+                return manual
+            r = subprocess.run(["ssh-keyscan", "-T", "8", "-H", ip], capture_output=True, text=True, timeout=25)
+            keys = r.stdout.strip()
+            if not keys:
+                return "Could not read the server's host key (is port 22 open to you?). " + manual
+            kh.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            with open(kh, "a", encoding="utf-8") as fh:
+                fh.write(keys + "\n")
+            return f"Added the server's host key to ~/.ssh/known_hosts (as answering yes would), so Orca's ssh does not stop to ask."
+        except (OSError, subprocess.SubprocessError):
+            return manual
+
     def add_to_orca(self, pid, name):
         d = self._target(pid, name)
         url = f"ssh://{d['user']}@{d['ip']}"
@@ -437,5 +460,7 @@ class Servers:
         elif d["key"]:
             note = ("Orca connects with your normal ssh setup. Add this to ~/.ssh/config (or run ssh-add):\n"
                     f"Host {d['ip']}\n  User {d['user']}\n  IdentityFile {d['key']}\n  IdentitiesOnly yes")
+        trust = self._trust_host(d["ip"])
+        note = (note + "\n" if note and trust else note) + trust
         return {"host": saved, "url": url, "note": note,
                 "warning": "The address changes if the instance is stopped and started, unless it has an Elastic IP."}
