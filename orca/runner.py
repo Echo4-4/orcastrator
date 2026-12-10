@@ -7,6 +7,8 @@ import subprocess
 import threading
 import time
 
+from . import offline
+
 ADDR = re.compile(r"^(?:# )?((?:data\.)?[a-z][a-z0-9_]*\.[A-Za-z0-9_\-]+)(?:\[[^\]]*\])?(?::| will | must | has |$)")
 
 
@@ -15,7 +17,7 @@ def tf_binary():
 
 
 def tool_versions():
-    out = {"terraform": None, "aws_cli": bool(shutil.which("aws"))}
+    out = {"terraform": None, "aws_cli": bool(shutil.which("aws")), "platform": offline.this_platform()}
     b = tf_binary()
     if b:
         try:
@@ -43,9 +45,9 @@ def check_credentials(profile, region):
 
 
 class Job:
-    def __init__(self, pid, action):
+    def __init__(self, pid, action, opts=None):
         self.id = f"{int(time.time() * 1000)}"
-        self.pid, self.action = pid, action
+        self.pid, self.action, self.opts = pid, action, opts or {}
         self.status = "running"
         self.lines = []
         self.started, self.ended = time.time(), None
@@ -87,12 +89,12 @@ class Runner:
                     pass
         return out
 
-    def start(self, graph, action):
+    def start(self, graph, action, opts=None):
         pid = graph["project"]["id"]
         cur = self.jobs.get(pid)
         if cur and cur.status == "running":
             raise RuntimeError("A run is already in progress for this project.")
-        job = Job(pid, action)
+        job = Job(pid, action, opts)
         self.jobs[pid] = job
         threading.Thread(target=self._run, args=(job, graph), daemon=True).start()
         return job
@@ -147,6 +149,8 @@ class Runner:
             rc = 0
             if act == "init":
                 rc = self._exec(job, ["init"] + common, d, env, am)[0]
+            elif act == "offline":
+                rc = self._offline(job, d, gen, env, am)
             elif act == "validate":
                 rc = need_init() or self._exec(job, ["validate", "-no-color"], d, env, am)[0]
             elif act == "plan":
@@ -180,6 +184,34 @@ class Runner:
         finally:
             job.ended = time.time()
             self._persist(job)
+
+    def offline_dir(self, pid):
+        return self.workdir(pid) / "offline"
+
+    def _offline(self, job, d, gen, env, am):
+        """Download the providers for the chosen platforms into offline/providers and record checksums for all of them."""
+        plats = job.opts.get("platforms") or []
+        o = self.offline_dir(job.pid)
+        shutil.rmtree(o, ignore_errors=True)
+        o.mkdir(parents=True)
+        (o / "main.tf").write_text(gen["hcl"])
+        if (d / ".terraform.lock.hcl").is_file():           # keep the versions you have been testing with
+            shutil.copy(d / ".terraform.lock.hcl", o / ".terraform.lock.hcl")
+        flags = [f"-platform={p}" for p in plats]
+        job.emit("Downloading the providers once, so the export can work without the internet. This can take a few minutes.", "info")
+        rc = self._exec(job, ["providers", "mirror"] + flags + ["providers"], o, env, am)[0]
+        if rc != 0:
+            return rc
+        if not any(f.is_file() for f in (o / "providers").rglob("*")):
+            job.emit("Terraform finished but downloaded nothing. Does the project use any provider?", "err")
+            return 1
+        job.emit("Recording checksums for every platform in the lock file.", "info")
+        if self._exec(job, ["providers", "lock", "-fs-mirror=providers"] + flags, o, env, am)[0] != 0:
+            (o / ".terraform.lock.hcl").unlink(missing_ok=True)
+            job.emit("Could not write the lock file. The bundle still works; terraform init will make one.", "info")
+        offline.write_meta(o, plats, gen["hcl"])
+        job.emit("Providers are ready for: " + ", ".join(plats), "info")
+        return 0
 
     KEEP_RUNS = 50
     MAX_LINES = 5000

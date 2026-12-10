@@ -12,7 +12,8 @@ Draw your AWS infrastructure, get real Terraform. Edit the Terraform and the dia
 
 Layout: orca/hcl.py (HCL parser), orca/providers/ (AWS schema, generate, parse, validate),
 orca/reconcile.py (code -> diagram merge), orca/clone.py (duplicate a VPC with contents),
-orca/runner.py (Terraform jobs), orca/server.py (HTTP API), static/index.html (UI).
+orca/runner.py (Terraform jobs), orca/offline.py (offline export), orca/server.py (HTTP API), static/index.html (UI),
+static/portable.js (project import and the offline export dialog).
 Azure, GCP, Docker and Kubernetes plug in as new providers in orca/providers/.
 
 ## Servers: EC2 over SSH, Docker, Orca
@@ -56,6 +57,44 @@ from the containers to the EC2 instance they run on without returning to the das
 The picker uploads the file to Orcastrator on your own computer, because a browser never reveals a chosen file's real location.
 It accepts unencrypted private keys only (a public key or a passphrase-protected key is refused with a message), up to 64 KB.
 The copy is `~/.orcastrator/keys/uploaded-<project>-<server>.pem`; the key never goes into Terraform files or state.
+
+## Import project
+
+Export has three formats (main.tf, diagram .json, zip) and one more for offline use; **Import** is the matching button:
+
+- **Import…** in a project's top bar, right beside **Export…**, and
+- **Import project…** on the AWS projects page (you can also drop a file anywhere on that page).
+
+Choose or drop one of:
+
+| File | What you get |
+| --- | --- |
+| `<name>.orca.json` (Export > diagram .json) | the diagram exactly as exported: layout, settings, notes |
+| `.zip` (Export > zip, or the offline zip) | the `.orca.json` inside it is used; a zip with only `.tf` files is imported as Terraform |
+| `.tf` | Terraform code: Orcastrator draws what it recognises and keeps the rest as code blocks |
+
+Import always makes a **new** project (name it in the dialog; a name already in use gets `-2`, `-3`...), so nothing you have is
+overwritten. To pull Terraform into the project you already have open, use its **Code** tab (Replace diagram). A zip is read in
+the browser and only the small diagram or `.tf` files are unpacked, so a very large offline zip is never uploaded. Limits: 6 MB
+of text per import. Code: `import_project` in orca/server.py, static/portable.js.
+
+## Export for use without internet
+
+`terraform init` normally downloads the provider plugins (about 100 MB or more each). **Export > offline zip (no internet)...**
+makes a zip that carries them, so `init` works on a computer with no connection:
+
+1. In the dialog, tick the computer types the zip must work on (this computer is pre-ticked) and press **Download providers**.
+   This needs Terraform (or OpenTofu) and the internet, once. It runs `terraform providers mirror -platform=...` into
+   `<project>/tf/offline/providers` and `terraform providers lock -fs-mirror=...` so the lock file has checksums for every chosen platform.
+2. Press **Download zip**. It holds `main.tf`, the `providers/` folder, `.terraform.lock.hcl`, the diagram (`<project>.orca.json`),
+   `init-offline.sh` / `init-offline.bat` and `README-OFFLINE.txt`.
+3. On the offline computer (Terraform installed, nothing else): run `./init-offline.sh` (Windows: `init-offline.bat`), which is
+   `terraform init -plugin-dir=providers`. Then plan / apply as usual.
+
+Notes: a plain `terraform init` without `-plugin-dir` still tries the internet (the README shows how to make it the default for a
+terminal session). Only the plugin download is avoided; plan and apply still call your cloud provider's API. If you change the
+diagram so it needs another provider, the dialog asks you to download again. Terraform modules are not included. Code:
+orca/offline.py, the `offline` job in orca/runner.py, static/portable.js, tests/test_portable.py.
 
 ## Page addresses
 

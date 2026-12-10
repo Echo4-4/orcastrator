@@ -4,6 +4,7 @@ terraform on your machine."""
 import io
 import json
 import mimetypes
+import os
 import re
 import secrets
 import zipfile
@@ -11,9 +12,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, loom, providers
+from . import __version__, loom, offline, providers
 from .clone import duplicate
-from .model import Store, empty_graph
+from .model import Store, empty_graph, slug
 from .panel import Panel
 from .reconcile import import_new, reconcile
 from .runner import Runner, check_credentials, tool_versions
@@ -64,6 +65,29 @@ class App:
         g["nolink"] = [x for x in graph.get("nolink", []) if isinstance(x, dict) and {"from", "to", "port"} <= set(x)
                        and x["from"] in ids and x["to"] in ids]
         return g
+
+
+MAX_NODES = 5000
+
+
+def check_graph(g):
+    """Refuse a file that is not an Orcastrator diagram before any of it is stored."""
+    if not isinstance(g, dict) or not isinstance(g.get("nodes"), list) or not isinstance(g.get("project", {}), dict):
+        raise ValueError("That JSON is not an Orcastrator diagram (it has no list of resources).")
+    if len(g["nodes"]) > MAX_NODES:
+        raise ValueError("That diagram has too many resources.")
+    seen = set()
+    for n in g["nodes"]:
+        if not isinstance(n, dict) or not all(isinstance(n.get(k), str) and n.get(k) for k in ("id", "type", "name")):
+            raise ValueError("That diagram has a resource without an id, type and name.")
+        if not isinstance(n.get("attrs", {}), dict) or not isinstance(n.get("extra", []), list) or n["id"] in seen:
+            raise ValueError("That diagram has a damaged resource entry.")
+        seen.add(n["id"])
+    for k in ("edges", "raw_blocks", "nolink"):
+        if not isinstance(g.get(k, []), list):
+            raise ValueError("That diagram is damaged.")
+    if not isinstance(g.get("settings", {}), dict):
+        raise ValueError("That diagram is damaged.")
 
 
 def make_handler(app):
@@ -143,6 +167,20 @@ def make_handler(app):
             self.end_headers()
             self.wfile.write(data)
 
+        def send_path(self, name, path, ctype):
+            """Stream a file from disk (the offline zip can be hundreds of MB)."""
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Disposition", f'attachment; filename="{name}"')
+            self.send_header("Content-Length", str(os.path.getsize(path)))
+            self.end_headers()
+            with open(path, "rb") as f:
+                while True:
+                    chunk = f.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+
         def send_file(self, name, data, ctype):
             self.send_response(200)
             self.send_header("Content-Type", ctype)
@@ -165,6 +203,44 @@ def make_handler(app):
         g["gen_hash"] = app.analyze(g)["hash"]
         app.store.save(g)
         h.send_json({"graph": g, "analysis": app.analyze(g), "run": {}})
+
+    def import_project(h, q, b):
+        """Make a NEW project from a file the person chose: an Orcastrator diagram (.orca.json) or Terraform text."""
+        kind, text = b.get("kind"), b.get("text")
+        name = str(b.get("name") or "").strip()[:80]
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError("That file is empty.")
+        if kind == "orca":
+            try:
+                src = json.loads(text)
+            except ValueError:
+                raise ValueError("That file is not valid JSON.")
+            check_graph(src)
+            prov = (src.get("settings") or {}).get("provider", "aws")
+            if prov not in providers.REGISTRY:
+                raise ValueError(f"This diagram is for '{prov}', which this version does not know.")
+            name = name or str((src.get("project") or {}).get("name") or "imported")[:80]
+            g = app.clean(src, slug(name))
+            note = ""
+        elif kind == "tf":
+            prov = b.get("provider", "aws")
+            if prov not in providers.REGISTRY:
+                raise ValueError("unknown provider")
+            name = name or "imported"
+            r = import_new(build("blank", name, prov), text)
+            if not r.get("ok"):
+                at = f" (line {r['line']})" if r.get("line") else ""
+                raise ValueError(f"Could not read that Terraform{at}: {r.get('error')}")
+            g = r["graph"]
+            n_raw = sum(1 for n in g["nodes"] if n.get("type") == "raw")
+            note = (f"{len(g['nodes']) - n_raw} resource(s) drawn" + (f", {n_raw} kept as code blocks Orcastrator has no picture for" if n_raw else "")) \
+                if g["nodes"] else "No resources were found in that file."
+        else:
+            raise ValueError("unknown file kind")
+        g = app.store.create(name, g)
+        g["gen_hash"] = app.analyze(g)["hash"]
+        app.store.save(g)
+        h.send_json({"graph": g, "analysis": app.analyze(g), "id": g["project"]["id"], "note": note})
 
     def get_project(h, q, b, pid):
         g = app.store.load(pid)
@@ -232,6 +308,33 @@ def make_handler(app):
         job = app.runner.start(g, action)
         h.send_json({"job": job.view(0)})
 
+    def offline_status(h, q, b, pid):
+        g = app.store.load(pid)
+        hcl = app.analyze(g)["hcl"]
+        o = app.runner.offline_dir(pid)
+        meta, note = offline.read_meta(o), ""
+        try:
+            offline.check_ready(o, hcl)
+            ready = True
+        except ValueError as e:
+            ready, note = False, (str(e) if meta else "")
+        h.send_json({"ready": ready, "meta": meta, "note": note, "size": offline.folder_size(o / "providers") if meta else 0,
+                     "providers": sorted(offline.needed_providers(hcl)), "modules": offline.uses_modules(hcl),
+                     "platforms": [{"id": i, "label": l} for i, l in offline.PLATFORMS], "this": offline.this_platform()})
+
+    def do_offline(h, q, b, pid):
+        """Download the providers for the chosen platforms (needs Terraform and the internet, once)."""
+        plats = [p for p in offline.PLATFORM_IDS if p in (b.get("platforms") or [])]
+        if not plats:
+            raise ValueError("Choose at least one platform.")
+        g = app.clean(b["graph"], pid)
+        a = app.analyze(g)
+        if not offline.needed_providers(a["hcl"]):
+            raise ValueError("This project's Terraform names no provider, so there is nothing to download.")
+        g["gen_hash"] = a["hash"]
+        app.store.save(g)
+        h.send_json({"job": app.runner.start(g, "offline", {"platforms": plats}).view(0)})
+
     def get_job(h, q, b, pid):
         job = app.runner.latest(pid)
         h.send_json({"job": job.view(int(q.get("since", 0))) if job else None, "run": app.runner.plan_state(pid)})
@@ -261,6 +364,12 @@ def make_handler(app):
             return h.send_file("main.tf", a["hcl"].encode(), "text/plain")
         if kind == "json":
             return h.send_file(f"{pid}.orca.json", json.dumps(g, indent=1).encode(), "application/json")
+        if kind == "offline":
+            path = offline.build_zip(app.runner.offline_dir(pid), pid, a["hcl"], json.dumps(g, indent=1))
+            try:
+                return h.send_path(f"{pid}-offline.zip", path, "application/zip")
+            finally:
+                Path(path).unlink(missing_ok=True)       # the providers stay in offline/providers; only the copy goes
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
             z.writestr("main.tf", a["hcl"])
@@ -336,7 +445,7 @@ def make_handler(app):
     SP = r"/api/servers/([a-z0-9][a-z0-9\-]*)/([a-z0-9][a-z0-9_\-]*)"
     ROUTES = [
         (r"/api/state", "GET", state),
-        (r"/api/projects", "POST", create_project),
+        (r"/api/projects", "POST", create_project), (r"/api/projects/import", "POST", import_project),
         (P, "GET", get_project), (P, "PUT", put_project), (P, "DELETE", del_project),
         (P + "/analyze", "POST", analyze_only),
         (P + "/import", "POST", do_import),
@@ -344,7 +453,7 @@ def make_handler(app):
         (P + "/duplicate", "POST", do_duplicate),
         (P + "/layout", "POST", do_layout),
         (P + "/run", "POST", do_run),
-        (P + "/job", "GET", get_job),
+        (P + "/job", "GET", get_job), (P + "/offline", "GET", offline_status), (P + "/offline", "POST", do_offline),
         (P + "/runs", "GET", runs),
         (P + "/versions", "GET", versions), (P + "/versions", "POST", snapshot),
         (P + "/restore", "POST", restore),

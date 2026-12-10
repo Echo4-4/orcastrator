@@ -68,7 +68,7 @@ boot=async()=>{const st=await api("GET","/state");S.templates=st.templates;S.env
 
 /* ---- project picker (hub) ---- */
 hub=async function(){
-  show("hub");await loadData();const s=S.schemas.aws;
+  show("hub");S.hubProv="aws";await loadData();const s=S.schemas.aws;
   const mk=async(t,name)=>{try{let id;for(const nm of (name||"my-infra").split(",").map(x=>x.trim()).filter(Boolean))id=(await api("POST","/projects",{name:nm,template:t,provider:"aws"})).graph.project.id;await refreshProjects();if(id)await openProject(id)}catch(x){fail(x)}};
   const name=el("input",{placeholder:"Project name, e.g. my-infra",value:"my-infra","aria-label":"Project name"});
   const cards=S.projects.filter(isAws).map((p,i)=>{const d=S.pd[p.id],e=d?.an?.errors||0,w=(d?.an?.issues?.length||0)-e;
@@ -81,7 +81,8 @@ hub=async function(){
     el("div",{class:"hh"},el("img",{src:"/static/icons/aws/aws_cloud.svg",alt:""}),el("div",{},el("h1",{},"AWS projects"),el("div",{class:"sub"},"Open a project to keep working, or start a new one from a template."))),
     el("div",{class:"sec2"},"Start a new project"),
     el("div",{class:"cd newp",style:"--c:#FF9900"},el("label",{class:"mut"},"Project name (separate several with commas)"),name,
-      el("div",{class:"tpls"},...S.templates.filter(t=>t.provider==="*"||t.provider==="aws").map(t=>el("button",{class:"tp",onclick:()=>mk(t.id,name.value)},el("b",{},t.name),el("span",{},t.blurb))))),
+      el("div",{class:"tpls"},...S.templates.filter(t=>t.provider==="*"||t.provider==="aws").map(t=>el("button",{class:"tp",onclick:()=>mk(t.id,name.value)},el("b",{},t.name),el("span",{},t.blurb))),
+      el("button",{class:"tp",id:"hubimp",onclick:()=>importDialog("aws")},el("b",{},"⤒ Import project…"),el("span",{},"From a diagram file (.orca.json), a zip export or Terraform (.tf). You can also drop a file on this page.")))),
     el("div",{class:"sec2"},"Your projects"),
     cards.length?el("div",{class:"pgrid2"},...cards):el("div",{class:"mut"},"No projects yet. Pick a template above."));
 };

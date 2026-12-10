@@ -227,7 +227,8 @@ h5.sh{margin:20px 0 10px;font-size:12px;color:var(--faint);letter-spacing:.8px;t
   <button id="layout">Tidy</button>
   <button id="snap">Snapshot</button>
   <button id="vers">History</button>
-  <select id="exp" aria-label="Export"><option value="">Export…</option><option value="tf">main.tf</option><option value="json">diagram .json</option><option value="zip">zip</option></select>
+  <button id="impp" title="Make a new project from a diagram file, a zip or Terraform">Import…</button>
+  <select id="exp" aria-label="Export"><option value="">Export…</option><option value="tf">main.tf</option><option value="json">diagram .json</option><option value="zip">zip</option><option value="offline">offline zip (no internet)…</option></select>
 </header>
 <main>
   <aside id="palette"></aside>
@@ -883,10 +884,11 @@ $("#vers").onclick = async () => {
 };
 $("#exp").onchange = async e => {
   const kind = e.target.value; e.target.value = ""; if (!kind || !S.pid) return;
+  if (kind === "offline") return offlineDialog();
   try {
     await save();
     const r = await rawApi("GET", `/project/${S.pid}/export?kind=${kind}`);
-    if (!r.ok) throw new Error(await r.text());
+    if (!r.ok) { const t = await r.text(); let m = t; try { m = JSON.parse(t).error || t; } catch {} throw new Error(m); }
     const cd = r.headers.get("Content-Disposition") || "", name = (/filename="([^"]+)"/.exec(cd) || [])[1] || "export";
     const url = URL.createObjectURL(await r.blob());
     const a = el("a", { href: url, download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
@@ -1044,6 +1046,7 @@ $("#homebtn").onclick=$("#brand").onclick=async()=>{await save();await refreshPr
 <script src="/static/dash.js"></script>
 <script src="/static/loom.js"></script>
 <script src="/static/servers.js"></script>
+<script src="/static/portable.js"></script>
 <script src="/static/router.js"></script>
 <script>boot().catch(fail);</script>
 </body>
