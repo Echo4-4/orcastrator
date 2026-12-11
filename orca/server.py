@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, loom, offline, providers
+from . import __version__, loom, offline, providers, requirements
 from .clone import duplicate
 from .model import Store, empty_graph, slug
 from .panel import Panel
@@ -23,7 +23,7 @@ from .templates import TEMPLATES, build
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
 # Page addresses the browser may open directly (all answered with the same single page; router.js shows the right view)
-PAGE = re.compile(r"/(?:aws|azure|gcp|orca|loom|servers)(?:/[A-Za-z0-9][A-Za-z0-9._-]*){0,3}/?")
+PAGE = re.compile(r"/(?:aws|azure|gcp|orca|loom|servers|requirements)(?:/[A-Za-z0-9][A-Za-z0-9._-]*){0,3}/?")
 MAX_BODY = 8 * 1024 * 1024
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
 
@@ -379,6 +379,9 @@ def make_handler(app):
     def aws_check(h, q, b):
         h.send_json(check_credentials(b.get("profile", ""), b.get("region", "us-east-1")))
 
+    def requirements_get(h, q, b):
+        h.send_json(requirements.report(app.panel))
+
     def panel_status(h, q, b):
         h.send_json(app.panel.status())
 
@@ -459,6 +462,7 @@ def make_handler(app):
         (P + "/restore", "POST", restore),
         (P + "/export", "GET", export),
         (r"/api/aws/check", "POST", aws_check),
+        (r"/api/requirements", "GET", requirements_get),
         (r"/api/panel", "GET", panel_status), (r"/api/panel/install", "POST", panel_install),
         (r"/api/panel/start", "POST", panel_start), (r"/api/panel/stop", "POST", panel_stop),
         (r"/api/servers", "GET", srv_list), (r"/api/servers/job", "GET", srv_job), (r"/api/servers/job/stop", "POST", srv_job_stop),

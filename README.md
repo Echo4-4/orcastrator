@@ -96,6 +96,19 @@ terminal session). Only the plugin download is avoided; plan and apply still cal
 diagram so it needs another provider, the dialog asks you to download again. Terraform modules are not included. Code:
 orca/offline.py, the `offline` job in orca/runner.py, static/portable.js, tests/test_portable.py.
 
+## Requirements
+
+The **Requirements** page (sidebar, under Others, or `/requirements`) lists every program Orcastrator can use and whether
+it is on this computer: Python 3.10+ and venv, Terraform or OpenTofu, ssh and ssh-keygen, git, Docker, access to the
+Docker daemon, the Docker Compose v2 plugin, and the AWS CLI. Each entry says what it is needed for and shows install
+commands for your system (Debian/Ubuntu/Kali, Fedora, Arch, macOS, Windows), with a Copy button and a system picker.
+It only checks; it never installs anything. A badge on the sidebar link shows how many tools are missing.
+
+Anywhere the app says a tool is missing, it links straight to that tool's entry: Terraform on the Run tab and in the
+offline export, ssh on Servers, git on Loom, Docker on Loom's Docker projects, Orca's one-time setup, and inside Orca the
+Stacks banner (Compose plugin) and the "Cannot reach the Docker host" error. The checks live in `orca/requirements.py`,
+the page in `static/requirements.js` and `static/requirements.css`, and the data is served at `GET /api/requirements`.
+
 ## Page addresses
 
 Every page has its own address, so refresh, Back/Forward, bookmarks and shared links work:
@@ -107,6 +120,7 @@ Every page has its own address, so refresh, Back/Forward, bookmarks and shared l
     /servers/<project>/<name> one server
     /orca                     Orca (Docker panel)
     /loom/<tab>               Loom; tab is diff, graph, tree, reflog or compare
+    /requirements[/<tool>]    what this computer needs, with install commands (one tool highlighted)
 
 The server answers each of these with the same single page (PAGE in orca/server.py) and static/router.js shows the
 matching view. It stays on the standard library; no web framework is needed for this. Azure and GCP (coming soon)

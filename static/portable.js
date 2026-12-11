@@ -179,7 +179,7 @@ async function offlineDialog() {
       el("div", { class: "f" }, el("label", {}, "Providers in this project"), el("span", { class: "mono" }, st.providers.join(", ") || "none")),
       el("div", { class: "f" }, el("label", {}, "Computers the zip should work on"), ...plats,
         el("small", { class: "muted" }, "Each computer type adds about 100 MB or more per provider.")),
-      !tf ? el("div", { class: "warnbox" }, "Terraform isn't installed on this computer. It is needed once, here, to download the providers.") : "",
+      !tf ? el("div", { class: "warnbox" }, "Terraform isn't installed on this computer. It is needed once, here, to download the providers.", reqLink("terraform")) : "",
       st.modules ? el("div", { class: "warnbox" }, "This project uses Terraform modules. Those are not included and are still downloaded by terraform init.") : "",
       st.ready ? el("div", { class: "impsum" }, el("b", {}, "Providers downloaded"), el("br"),
           el("span", { class: "muted" }, `${st.meta.at} · ${st.meta.platforms.join(", ")} · ${MB(st.size)}`))

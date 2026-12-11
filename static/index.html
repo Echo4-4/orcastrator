@@ -193,6 +193,7 @@ h5.sh{margin:20px 0 10px;font-size:12px;color:var(--faint);letter-spacing:.8px;t
 <link rel="stylesheet" href="/static/dash.css">
 <link rel="stylesheet" href="/static/loom.css">
 <link rel="stylesheet" href="/static/servers.css">
+<link rel="stylesheet" href="/static/requirements.css">
 </head>
 <body>
 <div id="home" class="view">
@@ -208,6 +209,7 @@ h5.sh{margin:20px 0 10px;font-size:12px;color:var(--faint);letter-spacing:.8px;t
 <div id="orcav" class="view"><div class="orcabar"><button id="orcahome">⌂ Home</button><h2>Orca <span style="color:var(--dim);font-weight:400;font-size:13px">Docker control panel</span></h2><span id="orcapill" class="pill">…</span><span class="sp"></span><button id="orcasrv" title="Open the Servers page (EC2 over SSH)">Servers ›</button><span id="orcath"></span><button id="orcatab" hidden>Open in new tab</button><button id="orcastop" hidden>Stop Orca</button></div><div class="orcabody" id="orcabody"></div></div>
 <div id="loomv" class="view"><div class="orcabar"><button id="loomhome">⌂ Home</button><h2><img class="cl" src="/static/icons/loom/logo.svg" alt="">Loom <span style="color:var(--dim);font-weight:400;font-size:13px">Git &amp; GitHub</span></h2><span id="loompill" class="pill">no repo</span><span class="sp"></span><span id="loomth"></span></div><div id="loomhost"></div></div>
 <div id="serversv" class="view"><div class="orcabar"><button id="serverhome">⌂ Home</button><h2>Servers <span style="color:var(--dim);font-weight:400;font-size:13px">EC2 over SSH</span></h2><span id="serverspill" class="pill">…</span><span class="sp"></span><span id="serversth"></span></div><div id="serversbody"></div></div>
+<div id="reqv" class="view"><div class="orcabar"><button id="reqhome">⌂ Home</button><h2>Requirements <span style="color:var(--dim);font-weight:400;font-size:13px">What this computer needs</span></h2><span id="reqpill" class="pill">…</span><span class="sp"></span><button id="reqagain" title="Check this computer again">Check again</button><span id="reqth"></span></div><div id="reqbody"></div></div>
 <div id="app" class="view">
 <header>
   <div class="brand" id="brand" style="cursor:pointer" title="Back to the home page">
@@ -799,7 +801,7 @@ function paneIssues(p) {
 /* run pane */
 function paneRun(p) {
   const kids = [], tf = S.env.terraform, busy = S.job && S.job.status === "running";
-  kids.push(el("p", { class: "muted", style: "margin-top:0" }, tf ? `${/^(terraform|opentofu)\b/i.test(tf) ? tf : "Terraform " + tf} found.` : "Terraform isn't installed on this machine. You can still design and export the code."));
+  kids.push(el("p", { class: "muted", style: "margin-top:0" }, tf ? `${/^(terraform|opentofu)\b/i.test(tf) ? tf : "Terraform " + tf} found.` : "Terraform isn't installed on this machine. You can still design and export the code.", ...(tf ? [] : [" ", reqLink("terraform")])));
   kids.push(el("div", { class: "row", style: "flex-wrap:wrap" },
     ...["init", "validate", "plan", "apply"].map(a => el("button", { class: a === "apply" ? "primary" : "", disabled: !tf || busy, onclick: () => runAction(a) }, a)),
     el("button", { class: "danger", disabled: !tf || busy, onclick: destroyAction }, "destroy")));
@@ -1024,10 +1026,11 @@ async function orcaView(){
     if(st.state==="stopped"&&!starting){starting=true;try{await api("POST","/panel/start")}catch(x){starting=false;return msg("Orca could not start",x.message)}return}
     if(st.state==="starting"||st.state==="stopped")return msg("Starting Orca…","Launching the panel on a local port.",logbox(st.log));
     clearInterval(orcaTimer);
-    if(st.state==="needs_setup")return msg("One-time setup","Orca runs as its own small server and needs a few Python packages (FastAPI, the Docker SDK, SSH support for remote servers and friends). They go into a private virtual environment under ~/.orcastrator, and nothing else on your system is touched.",
+    if(st.state==="needs_setup")reqBanner(["python","python-venv"],"Orca's setup needs something this computer is missing.").then(b=>{if(b){b.style.cssText="max-width:580px;margin:16px auto 0";body.append(b)}});
+  if(st.state==="needs_setup")return msg("One-time setup","Orca runs as its own small server and needs a few Python packages (FastAPI, the Docker SDK, SSH support for remote servers and friends). They go into a private virtual environment under ~/.orcastrator, and nothing else on your system is touched.",
       st.supported===false?el("p",{},"This Python is "+st.python+". Orca needs 3.10 or newer."):el("button",{class:"primary",onclick:async()=>{try{await api("POST","/panel/install");orcaTimer=setInterval(tick,1000);tick()}catch(x){fail(x)}}},"Set up Orca"));
     if(st.state==="installing"){orcaTimer=setInterval(tick,1000);return msg("Installing…","This takes a minute the first time.",logbox(st.log))}
-    if(st.state==="error")return msg("Something went wrong",st.error||"",logbox(st.log),el("button",{onclick:async()=>{starting=false;try{await api("POST","/panel/stop")}catch(x){}orcaTimer=setInterval(tick,1000);tick()}},"Try again"));
+    if(st.state==="error")return msg("Something went wrong",st.error||"",logbox(st.log),el("button",{onclick:async()=>{starting=false;try{await api("POST","/panel/stop")}catch(x){}orcaTimer=setInterval(tick,1000);tick()}},"Try again"),reqLink("python-venv","Check requirements ›"));
     msg("Orca is unavailable",st.error||"");
   }
   orcaTimer=setInterval(tick,1000);tick();
@@ -1046,6 +1049,7 @@ $("#homebtn").onclick=$("#brand").onclick=async()=>{await save();await refreshPr
 <script src="/static/dash.js"></script>
 <script src="/static/loom.js"></script>
 <script src="/static/servers.js"></script>
+<script src="/static/requirements.js"></script>
 <script src="/static/portable.js"></script>
 <script src="/static/router.js"></script>
 <script>boot().catch(fail);</script>

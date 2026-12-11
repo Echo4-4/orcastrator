@@ -17,6 +17,7 @@ async function serversView(pid, name) {
   const body = g("serversbody");
   try {
     if (pid && name) await srvDetail(body, pid, name); else await srvList(body);
+    reqBanner(["ssh"], "Servers use your own ssh and ssh-keygen, and they were not found on this computer.").then(b => { if (b) body.prepend(b); });
   } catch (e) {
     body.innerHTML = `<div class="ac"><h4>Could not open this server</h4><div class="mut">${srvEsc(e.message || e)}</div>
       <p><button id="srvback">All servers</button></p></div>`;

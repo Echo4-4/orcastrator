@@ -1,0 +1,36 @@
+/* Requirements page and the "something is missing" bars. Uses Orcastrator's own tokens, so Light/Dark restyles it with everything else. */
+#reqv{background:var(--hb,var(--abyss));color:var(--ht,var(--text));flex-direction:column}
+#reqv.on{display:flex}
+#reqbody{flex:1;min-height:0;overflow:auto;padding:26px 30px 60px}
+.rq-wrap{max-width:900px;margin:0 auto}
+.rq-sub{margin:6px 0 16px;font-size:13px;line-height:1.5}
+.rq-sum{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px;font-size:13px}.rq-sum .sp{flex:1}
+.rq-sum select{margin-left:6px;padding:6px 9px;border-radius:8px;border:1px solid var(--hl,var(--edge));background:var(--hb,var(--abyss));color:var(--ht,var(--text))}
+
+.rq-item{border:1px solid var(--hl,var(--edge));background:var(--hc,var(--trench));border-radius:12px;padding:14px 16px;margin-bottom:12px;border-left-width:4px}
+.rq-item.miss{border-left-color:#e3b341}.rq-item.opt{border-left-color:var(--hd,var(--dim))}.rq-item.ok{border-left-color:#4cc26b}.rq-item.auto{border-left-color:var(--ha,var(--sonar))}
+.rq-item.focus{box-shadow:0 0 0 2px var(--ha,var(--sonar))}
+.rq-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:15px}
+.rq-head .mono{font:12.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.rq-need{margin-top:8px;font-size:12.5px;color:var(--hd,var(--dim));display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.rq-chip{border:1px solid var(--hl,var(--edge));border-radius:99px;padding:2px 10px;font-size:12px;color:var(--ht,var(--text))}
+.rq-detail{margin-top:8px;font-size:13px;line-height:1.5}
+.rq-now{margin-top:10px;font-size:13px;color:#4cc26b}[data-theme=light] .rq-now{color:#17692b}
+
+.rq-how{margin-top:12px;border-top:1px solid var(--hl,var(--edge));padding-top:12px}
+.rq-h{font-size:12px;font-weight:600;margin-bottom:8px;color:var(--hd,var(--dim))}
+.rq-block{position:relative;margin:0 0 10px}
+.rq-cmd{margin:0;padding:11px 70px 11px 13px;border-radius:9px;background:var(--hb,var(--abyss));border:1px solid var(--hl,var(--edge));
+  font:12.5px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-word;overflow:auto}
+.rq-copy{position:absolute;top:7px;right:7px;font-size:12px;padding:3px 10px}
+.rq-how details{margin:6px 0 10px}.rq-how summary{cursor:pointer;font-size:12.5px;margin-bottom:8px;color:var(--ha,var(--sonar))}
+.rq-note{font-size:12.5px;line-height:1.5;margin:8px 0}
+.rq-links{display:flex;gap:16px;flex-wrap:wrap;margin:8px 0 4px;font-size:12.5px}.rq-links a{color:var(--ha,var(--sonar))}
+#reqv button.primary{background:var(--ha);border-color:var(--ha);color:#fff;font-weight:600;margin-top:6px}
+
+/* the warning bar other pages show when something they need is missing */
+.rq-banner,.warnbox{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 14px;padding:10px 14px;border-radius:10px;
+  border:1px solid #e3b34166;background:color-mix(in srgb,#e3b341 11%,transparent);font-size:13px;line-height:1.5;color:var(--ht,var(--text))}
+.rq-banner .lnk,.warnbox .lnk{font-weight:600}
+.rq-miss{cursor:pointer}.rq-miss b{color:#e3b341}.rq-miss u{color:var(--ha,var(--sonar));text-decoration:none;margin-left:6px}
+.rq-badge{background:#e3b341;color:#1b1f2e;border-radius:99px;padding:0 7px;font-style:normal;font-size:11px;font-weight:700}

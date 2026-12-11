@@ -77,6 +77,8 @@ async function loomView(want) {
   if (typeof tsw === "function") $o("loomth").replaceChildren(tsw());
   try { if (!loomApp) loomApp = await loomBuild(); } catch (e) { fail(e); return; }
   loomApp.open(want);
+  document.getElementById("loomreq")?.remove();
+  reqBanner(["git"], "Loom runs your own git, and it was not found on this computer.").then(b => { if (b) { b.id = "loomreq"; document.getElementById("loomhost").before(b); } });
 }
 
 async function loomBuild() {
@@ -224,7 +226,7 @@ async function loomBuild() {
         +'<span class="fn">'+esc(p.name)+'</span><span class="dkt">'+p.kinds.map(k=>k==="Compose"?"compose":"docker").join(" · ")+'</span>'
         +(p.total?'<span class="dkt '+(p.running?"up":"")+'">'+p.running+"/"+p.total+" up</span>":"")
         +(p.repo?'<span class="dkt">⎇ '+esc(p.branch||"—")+(p.changed?" ~"+p.changed:"")+"</span>":'<button class="mini" data-dki="'+i+'" title="Run git init here, then open it">track</button>')+"</div>").join("")
-        ||'<div class="dim">No Docker projects found'+(j.docker?"":" (Docker is not running or not installed)")+'.</div>';
+        ||'<div class="dim">No Docker projects found'+(j.docker?"":" (Docker is not running or not installed)")+'. '+(j.docker?"":'<button class="mini" onclick="requirementsView(\'docker-access\')">Open Requirements ›</button>')+'</div>';
       if(j.truncated)box.insertAdjacentHTML("beforeend",'<div class="dim">Scan stopped early. Open a folder to add it.</div>');
       box._ps=ps;
     }catch(e){box.innerHTML='<div class="dim">'+esc(e.message||e)+"</div>"}
