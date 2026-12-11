@@ -27,12 +27,12 @@ goHome=async function(){
   reqLoad(true).then(d=>{const n=d.summary.missing_features,b=$("#home").querySelector('.sb [data-n="Requirements"]');if(n&&b)b.insertAdjacentHTML("beforeend",`<em class="rq-badge">${n}</em>`)}).catch(()=>{});
   $("#home").querySelectorAll("[data-open]").forEach(b=>b.onclick=()=>openProject(b.dataset.open).catch(fail));
   $("#home").querySelectorAll("[data-del]").forEach(b=>b.onclick=async()=>{if(!confirm(`Delete project "${b.dataset.nm}"? Local files are removed; real AWS resources are not touched.`))return;try{await api("DELETE","/project/"+b.dataset.del);if(S.pid===b.dataset.del){S.pid=null;S.g=null}await refreshProjects();goHome()}catch(e){fail(e)}});
-  $("#home").querySelectorAll("[data-n]").forEach(b=>b.onclick=()=>{const n=b.dataset.n;if(n==="AWS")openAws();else if(n==="Servers")serversView();else if(n==="Requirements")requirementsView();else if(n==="Orca")orcaView();else if(n==="Loom")loomView();else if(n==="Help")toast("Docs coming soon.")});
+  $("#home").querySelectorAll("[data-n]").forEach(b=>b.onclick=()=>{const n=b.dataset.n;if(n==="AWS")openAws();else if(n==="Servers")serversView();else if(n==="Requirements")requirementsView();else if(n==="Orca")orcaView();else if(n==="Loom")loomView();else if(n==="Help")helpView()});
 };
 function search(){
   if($("#k"))return;
   const m=H(`<div id="k"><div><input placeholder="Search projects…" style="width:100%"><div></div></div></div>`),q=m.querySelector("input"),out=q.nextSibling;
-  const draw=()=>out.replaceChildren(...[{name:"New AWS project",go:()=>hub(S.schemas.aws)},{name:"Open Orca (Docker panel)",go:()=>orcaView()},{name:"Open Loom (Git & GitHub)",go:()=>loomView()},{name:"Open Requirements",go:()=>requirementsView()},...S.projects.filter(isAws).map(p=>({name:p.name||p.id,go:()=>openProject(p.id).catch(fail)}))].filter(x=>x.name.toLowerCase().includes(q.value.toLowerCase())).map(x=>el("button",{style:"display:block;width:100%;margin-top:8px;text-align:left",onclick:()=>{m.remove();x.go()}},x.name)));
+  const draw=()=>out.replaceChildren(...[{name:"New AWS project",go:()=>hub(S.schemas.aws)},{name:"Open Orca (Docker panel)",go:()=>orcaView()},{name:"Open Loom (Git & GitHub)",go:()=>loomView()},{name:"Open Help",go:()=>helpView()},{name:"Open Requirements",go:()=>requirementsView()},...S.projects.filter(isAws).map(p=>({name:p.name||p.id,go:()=>openProject(p.id).catch(fail)}))].filter(x=>x.name.toLowerCase().includes(q.value.toLowerCase())).map(x=>el("button",{style:"display:block;width:100%;margin-top:8px;text-align:left",onclick:()=>{m.remove();x.go()}},x.name)));
   q.oninput=draw;m.onclick=e=>{if(e.target===m)m.remove()};document.body.append(m);draw();q.focus();
 }
 addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key==="k"){e.preventDefault();if($("#home").classList.contains("on"))search()}if(e.key==="Escape")$("#k")?.remove()});

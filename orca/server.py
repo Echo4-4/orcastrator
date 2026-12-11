@@ -23,7 +23,7 @@ from .templates import TEMPLATES, build
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
 # Page addresses the browser may open directly (all answered with the same single page; router.js shows the right view)
-PAGE = re.compile(r"/(?:aws|azure|gcp|orca|loom|servers|requirements)(?:/[A-Za-z0-9][A-Za-z0-9._-]*){0,3}/?")
+PAGE = re.compile(r"/(?:aws|azure|gcp|orca|loom|servers|requirements|help)(?:/[A-Za-z0-9][A-Za-z0-9._-]*){0,3}/?")
 MAX_BODY = 8 * 1024 * 1024
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
 

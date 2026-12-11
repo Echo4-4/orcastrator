@@ -31,7 +31,7 @@ class Pages(unittest.TestCase):
             return e.code, e.read().decode()
 
     def test_pages_serve_the_app_with_a_token(self):
-        for p in ("/", "/aws", "/aws/", "/aws/my-infra", "/aws/my-infra/res", "/orca", "/loom", "/loom/graph", "/azure", "/gcp", "/requirements", "/requirements/docker-compose"):
+        for p in ("/", "/aws", "/aws/", "/aws/my-infra", "/aws/my-infra/res", "/orca", "/loom", "/loom/graph", "/azure", "/gcp", "/requirements", "/requirements/docker-compose", "/help", "/help/aws"):
             code, body = self.get(p)
             self.assertEqual(code, 200, p)
             self.assertIn(self.app.token, body, p)
@@ -40,6 +40,13 @@ class Pages(unittest.TestCase):
     def test_other_paths_are_404(self):
         for p in ("/nope", "/aws/../etc/passwd", "/aws/.hidden", "/loom/a/b/c/d", "/orcax", "/api", "/aws//x", "/requirements/a/b/c/d"):
             self.assertEqual(self.get(p)[0], 404, p)
+
+    def test_help_screenshots_exist(self):
+        static = Path(__file__).resolve().parent.parent / "static"
+        names = [n for n in __import__("re").findall(r'^ "([a-z-]+)": \{', (static / "help-shots.js").read_text(encoding="utf-8"), 8)]
+        self.assertEqual(len(names), 25)
+        for n in names:
+            self.assertTrue((static / "help" / (n + ".png")).is_file(), n)
 
     def test_static_still_served(self):
         self.assertEqual(self.get("/static/router.js")[0], 200)

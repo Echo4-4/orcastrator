@@ -194,6 +194,7 @@ h5.sh{margin:20px 0 10px;font-size:12px;color:var(--faint);letter-spacing:.8px;t
 <link rel="stylesheet" href="/static/loom.css">
 <link rel="stylesheet" href="/static/servers.css">
 <link rel="stylesheet" href="/static/requirements.css">
+<link rel="stylesheet" href="/static/help.css">
 </head>
 <body>
 <div id="home" class="view">
@@ -209,6 +210,7 @@ h5.sh{margin:20px 0 10px;font-size:12px;color:var(--faint);letter-spacing:.8px;t
 <div id="orcav" class="view"><div class="orcabar"><button id="orcahome">⌂ Home</button><h2>Orca <span style="color:var(--dim);font-weight:400;font-size:13px">Docker control panel</span></h2><span id="orcapill" class="pill">…</span><span class="sp"></span><button id="orcasrv" title="Open the Servers page (EC2 over SSH)">Servers ›</button><span id="orcath"></span><button id="orcatab" hidden>Open in new tab</button><button id="orcastop" hidden>Stop Orca</button></div><div class="orcabody" id="orcabody"></div></div>
 <div id="loomv" class="view"><div class="orcabar"><button id="loomhome">⌂ Home</button><h2><img class="cl" src="/static/icons/loom/logo.svg" alt="">Loom <span style="color:var(--dim);font-weight:400;font-size:13px">Git &amp; GitHub</span></h2><span id="loompill" class="pill">no repo</span><span class="sp"></span><span id="loomth"></span></div><div id="loomhost"></div></div>
 <div id="serversv" class="view"><div class="orcabar"><button id="serverhome">⌂ Home</button><h2>Servers <span style="color:var(--dim);font-weight:400;font-size:13px">EC2 over SSH</span></h2><span id="serverspill" class="pill">…</span><span class="sp"></span><span id="serversth"></span></div><div id="serversbody"></div></div>
+<div id="helpv" class="view"><div class="orcabar"><button id="helphome">⌂ Home</button><h2>Help</h2><span class="sp"></span><span id="helpth"></span></div><div id="helpbody"></div></div>
 <div id="reqv" class="view"><div class="orcabar"><button id="reqhome">⌂ Home</button><h2>Requirements <span style="color:var(--dim);font-weight:400;font-size:13px">What this computer needs</span></h2><span id="reqpill" class="pill">…</span><span class="sp"></span><button id="reqagain" title="Check this computer again">Check again</button><span id="reqth"></span></div><div id="reqbody"></div></div>
 <div id="app" class="view">
 <header>
@@ -1050,6 +1052,8 @@ $("#homebtn").onclick=$("#brand").onclick=async()=>{await save();await refreshPr
 <script src="/static/loom.js"></script>
 <script src="/static/servers.js"></script>
 <script src="/static/requirements.js"></script>
+<script src="/static/help-shots.js"></script>
+<script src="/static/help.js"></script>
 <script src="/static/portable.js"></script>
 <script src="/static/router.js"></script>
 <script>boot().catch(fail);</script>

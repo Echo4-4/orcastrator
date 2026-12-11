@@ -109,6 +109,10 @@ offline export, ssh on Servers, git on Loom, Docker on Loom's Docker projects, O
 Stacks banner (Compose plugin) and the "Cannot reach the Docker host" error. The checks live in `orca/requirements.py`,
 the page in `static/requirements.js` and `static/requirements.css`, and the data is served at `GET /api/requirements`.
 
+## Help
+
+The sidebar Help button opens `/help/<section>`, with steps and annotated screenshots. After UI changes run `python3 tools/help_shots/capture.py`, then `python3 tools/help_shots/build_text.py`.
+
 ## Page addresses
 
 Every page has its own address, so refresh, Back/Forward, bookmarks and shared links work:
