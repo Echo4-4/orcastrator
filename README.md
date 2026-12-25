@@ -5,6 +5,7 @@ Draw your AWS infrastructure, get real Terraform. Edit the Terraform and the dia
     python3 orcastrator.py              # opens http://127.0.0.1:8420
     python3 orcastrator.py --port 9000 --no-browser
 
+- Version: see `python3 orcastrator.py --version` and [CHANGELOG.md](CHANGELOG.md).
 - Python 3.9+, standard library only. Terraform is optional (needed only for init/validate/plan/apply/destroy).
 - Binds to loopback only; every API call needs a per-run token.
 - Projects are stored in ~/.orcastrator/projects (change with --data-dir).
@@ -181,4 +182,12 @@ nothing to install. It uses Orcastrator's own address and per-run token, and fol
 - Backend: orca/loom.py (standard library only, routes under /api/loom/*). UI: static/loom.js, static/loom-ui.css
   (Loom's own styles, kept in a shadow root so they cannot clash with Orcastrator's) and static/loom.css (theme bridge).
 - Tests: `python3 -m unittest discover -s tests -v`
+
+## Tests and continuous integration
+
+    python3 -m unittest discover -s tests -v              # Orcastrator: standard library only
+    cd orca_panel && pip install -r requirements.txt pytest httpx && python3 -m pytest -q tests   # the Orca panel
+
+GitHub Actions (`.github/workflows/tests.yml`) runs both on every push and pull request. The Orcastrator job installs no
+packages, so a change that quietly needs one fails there.
 

@@ -11,6 +11,7 @@ import sys
 import threading
 import webbrowser
 
+from orca import __version__
 from orca.server import serve
 
 # Orca logo as a pixel grid: W = white, P = purple, E = eye, . = transparent.
@@ -101,17 +102,18 @@ def banner():
         line = "".join(_cell((top[x], top[x + 1], bot[x], bot[x + 1]), mode) for x in range(0, len(top), 2))
         out.append("  " + line.rstrip())
     print("\n" + "\n".join(out))
-    print("  \x1b[1mOrcastrator\x1b[0m  \x1b[2mby Echo404\x1b[0m\n")
+    print(f"  \x1b[1mOrcastrator\x1b[0m {__version__}  \x1b[2mby Echo404\x1b[0m\n")
 
 
 def main():
-    banner()
     ap = argparse.ArgumentParser(description="Orcastrator, local visual infrastructure builder")
     ap.add_argument("--host", default="127.0.0.1", help="interface to bind (default: loopback only)")
     ap.add_argument("--port", type=int, default=8420)
     ap.add_argument("--data-dir", default="~/.orcastrator", help="where projects are stored")
     ap.add_argument("--no-browser", action="store_true")
+    ap.add_argument("--version", action="version", version=f"Orcastrator {__version__}")
     a = ap.parse_args()
+    banner()
     if a.host not in ("127.0.0.1", "localhost", "::1"):
         print("Refusing to bind a non-loopback address: Orcastrator can run terraform apply, so it stays local.", file=sys.stderr)
         sys.exit(2)
