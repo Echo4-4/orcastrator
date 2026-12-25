@@ -4,6 +4,17 @@ All notable changes to Orcastrator. The version lives in `orca/__init__.py` (`py
 prints it, and the sidebar shows it under the Orcastrator name). Versions follow [Semantic Versioning](https://semver.org): a new feature raises
 the middle number, a fix raises the last one.
 
+## 0.7.0: Environments
+
+- Dev, staging and production per project, each with its own state (folder or S3 key) and settings (region,
+  profile or role, instance type, database class, multi-AZ).
+- Versions: release the diagram to dev, then promote the same version one step at a time, only once it runs in the
+  environment before. Production needs a written approval per version, checked on the server.
+- GitHub workflow: dev after merge; "Run workflow" promotes a commit to staging or production after checking it
+  deployed in the environment before, with the plan shown before the environment's approval and compared before
+  apply. Per-environment apply roles.
+- Environments card on the Delivery tab, with history.
+
 ## 0.6.0: New web service
 
 - **New web service** on the AWS projects page: name, repo, size, database. Shows every resource, every file and the

@@ -48,6 +48,7 @@ class Job:
     def __init__(self, pid, action, opts=None):
         self.id = f"{int(time.time() * 1000)}"
         self.pid, self.action, self.opts = pid, action, opts or {}
+        self.env = self.opts.get("env", "")
         self.status = "running"
         self.lines = []
         self.started, self.ended = time.time(), None
@@ -60,7 +61,7 @@ class Job:
 
     def view(self, since=0):
         with self.lock:
-            return {"id": self.id, "action": self.action, "status": self.status, "ended": self.ended,
+            return {"id": self.id, "action": self.action, "env": self.env, "status": self.status, "ended": self.ended,
                     "lines": self.lines[since:], "total": len(self.lines)}
 
 
@@ -69,18 +70,19 @@ class Runner:
         self.store, self.providers = store, providers
         self.jobs = {}
 
-    def workdir(self, pid):
-        d = self.store.dir(pid) / "tf"
-        d.mkdir(exist_ok=True)
+    def workdir(self, pid, env=""):
+        """<project>/tf, or <project>/envs/<env>/tf for an environment: each has its own state and saved plan."""
+        d = self.store.dir(pid) / "envs" / env / "tf" if env else self.store.dir(pid) / "tf"
+        d.mkdir(parents=True, exist_ok=True)
         return d
 
     def latest(self, pid):
         return self.jobs.get(pid)
 
-    def plan_state(self, pid):
-        d = self.workdir(pid)
+    def plan_state(self, pid, env=""):
+        d = self.workdir(pid, env)
         out = {}
-        for k in ("plan", "state"):
+        for k in ("plan", "state", "applied"):
             f = d / f"{k}.json"
             if f.exists():
                 try:
@@ -125,7 +127,10 @@ class Runner:
         try:
             prov = self.providers.get(graph["settings"].get("provider", "aws"))
             gen = prov.generate(self.providers.strip_visual(graph))
-            d = self.workdir(pid)
+            env_name = (graph.get("settings") or {}).get("_env") or ""
+            d = self.workdir(pid, env_name)
+            if env_name:
+                job.emit(f"Environment: {env_name}", "info")
             (d / "main.tf").write_text(gen["hcl"])
             job.emit(f"Wrote main.tf ({len(gen['hcl'])} bytes, hash {gen['hash']})", "info")
             if not tf_binary():
@@ -184,7 +189,7 @@ class Runner:
                 if rc == 0:
                     self._save_plan(job, d, env, gen, (graph.get("settings") or {}).get("policy"))
             elif act == "apply":
-                plan = self.plan_state(pid).get("plan")
+                plan = self.plan_state(pid, env_name).get("plan")
                 if not plan or plan.get("hash") != gen["hash"] or not (d / "tfplan").exists():
                     job.emit("The saved plan does not match the current diagram. Run Plan first, review it, then Apply.", "err")
                     job.status = "failed"
@@ -201,11 +206,13 @@ class Runner:
                 if rc == 0:
                     self._save_state(job, d, env)
                     (d / "plan.json").unlink(missing_ok=True)
+                    (d / "applied.json").write_text(json.dumps({"hash": gen["hash"], "ts": int(time.time())}))
             elif act == "destroy":
                 rc = need_init() or self._exec(job, ["destroy", "-auto-approve"] + common, d, env, am)[0]
                 if rc == 0:
                     self._save_state(job, d, env)
                     (d / "plan.json").unlink(missing_ok=True)
+                    (d / "applied.json").unlink(missing_ok=True)
             job.status = "ok" if rc == 0 else "failed"
             job.emit(f"{act} {'finished' if rc == 0 else 'failed'} (exit {rc})", "info" if rc == 0 else "err")
             if rc != 0:
@@ -313,7 +320,7 @@ class Runner:
             with job.lock:
                 lines = job.lines[-self.MAX_LINES:]
             (d / f"{job.id}.json").write_text(json.dumps({
-                "id": job.id, "action": job.action, "status": job.status,
+                "id": job.id, "action": job.action, "env": job.env, "status": job.status,
                 "started": job.started, "ended": job.ended, "lines": lines}))
             for old in sorted(d.glob("*.json"))[:-self.KEEP_RUNS]:
                 old.unlink(missing_ok=True)
@@ -332,7 +339,7 @@ class Runner:
                 d = json.loads(f.read_text())
             except (OSError, ValueError):
                 continue
-            out.append({k: d.get(k) for k in ("id", "action", "status", "started", "ended")} | {"count": len(d.get("lines", []))})
+            out.append({k: d.get(k) for k in ("id", "action", "env", "status", "started", "ended")} | {"count": len(d.get("lines", []))})
         cur = self.jobs.get(pid)
         if cur and cur.status == "running":
             out.insert(0, {"id": cur.id, "action": cur.action, "status": "running", "started": cur.started,

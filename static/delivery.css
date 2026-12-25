@@ -47,3 +47,15 @@
 .dv-ov summary{cursor:pointer;color:var(--ha,var(--sonar))}
 .dv-ov .dv-row input{flex:1;min-width:220px}
 .dv-rule .dv-lvl{width:auto;flex:0 0 88px}
+.dv-envs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:12px 0}
+.dv-env{border:1px solid var(--edge);border-radius:10px;padding:12px;background:var(--raise);display:flex;flex-direction:column;gap:6px;position:relative}
+.dv-env:not(:last-child)::after{content:"→";position:absolute;right:-12px;top:14px;color:var(--dim);font-size:13px}
+.dv-env.prod{border-color:var(--wn)}
+.dv-envh{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.dv-envh b{text-transform:capitalize;font-size:14px}
+.dv-ver{font-size:13px}
+.dv-env .dv-row{margin-top:auto;flex-wrap:wrap}
+.dv-approve{display:flex;flex-direction:column;gap:6px}
+.dv-envset input{width:100%;min-width:0;font-size:12px}
+.dv-envset td:first-child{white-space:nowrap;color:var(--dim)}
+@media(max-width:900px){.dv-envs{grid-template-columns:1fr}.dv-env::after{display:none}}

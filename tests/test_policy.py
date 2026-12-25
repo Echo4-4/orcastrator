@@ -103,9 +103,9 @@ class Workflow(unittest.TestCase):
         wf = gitops.workflow(g, cfg)
         plan = wf.split("\n  plan:\n", 1)[1].split("\n\n", 1)[0]
         apply = wf.split("\n  apply:\n", 1)[1].split("\n\n", 1)[0]
-        self.assertIn("policy . plan.json", plan)
-        self.assertIn("policy . plan.json", apply)
-        self.assertLess(apply.index("policy . plan.json"), apply.index("terraform apply"))
+        self.assertIn("policy \"$GITHUB_WORKSPACE/$ORCA_DIR\" plan.json", plan)
+        self.assertIn("policy \"$GITHUB_WORKSPACE/$ORCA_DIR\" plan.json", apply)
+        self.assertLess(apply.index("policy \"$GITHUB_WORKSPACE/$ORCA_DIR\" plan.json"), apply.index("terraform apply"))
         self.assertNotIn("checkov", wf.lower(), "scanners only when the project turns them on")
 
     def test_scanners_in_the_check_job(self):

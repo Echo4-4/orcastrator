@@ -13,7 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, gitops, golden, loom, offline, policy, providers, remote_state, requirements
+from . import __version__, envs, gitops, golden, loom, offline, policy, providers, remote_state, requirements
 from .clone import duplicate
 from .model import Store, empty_graph, slug
 from .panel import Panel
@@ -65,14 +65,16 @@ class App:
         g = empty_graph(graph.get("project", {}).get("name", pid), pid, (graph.get("settings") or {}).get("provider", "aws"))
         g["project"] = {"id": pid, "name": str(graph.get("project", {}).get("name", pid))[:80]}
         g["settings"].update({k: v for k, v in (graph.get("settings") or {}).items() if isinstance(k, str)})
-        # The policy is changed only through its own routes (checked and logged), never by saving the diagram.
-        g["settings"].pop("policy", None)
+        # The policy and the environments (versions, promotions, approvals) change only through their own routes,
+        # which check and record every change, never by saving the diagram.
         try:
-            stored = self.store.load(pid)["settings"].get("policy")
+            stored = self.store.load(pid)["settings"]
         except (KeyError, OSError, ValueError):
-            stored = None
-        if stored:
-            g["settings"]["policy"] = stored
+            stored = {}
+        for k in ("policy", "environments"):
+            g["settings"].pop(k, None)
+            if stored.get(k):
+                g["settings"][k] = stored[k]
         for n in graph.get("nodes", []):
             n.setdefault("attrs", {})
             n.setdefault("extra", [])
@@ -360,6 +362,18 @@ def make_handler(app):
             raise ValueError("Choose S3 and save first.")
         h.send_file("state-bucket.tf", remote_state.bucket_terraform(cfg).encode(), "text/plain")
 
+    def env_hcls(g):
+        """With environments on: {environment: its generated HCL}, for the repo's envs/<environment>/main.tf."""
+        if not envs.enabled(g["settings"]):
+            return None
+        out = {}
+        for e in envs.ENVS:
+            a = app.analyze(envs.graph_for(g, e))
+            if a["errors"]:
+                raise RuntimeError(f"{a['errors']} blocking issue(s) in {e}. Fix them before proposing a change.")
+            out[e] = a["hcl"]
+        return out
+
     def git_cfg(g):
         cfg = (g["settings"].get("git") or {})
         if not cfg.get("repo"):
@@ -372,9 +386,11 @@ def make_handler(app):
         out = {"config": cfg, "login": loom.core.GH_LOGIN.status(), "proposals": gitops.read_proposals(app.store.dir(pid) / "proposals.json"),
                "remote_state": remote_state.is_s3(g["settings"])}
         if cfg.get("repo"):
-            out["workflow"] = gitops.workflow(g, cfg)
+            names = list(envs.ENVS) if envs.enabled(g["settings"]) else None
+            out["environments"] = names
+            out["workflow"] = gitops.workflow(g, cfg, names)
             out["workflow_path"] = ".github/workflows/" + gitops.workflow_name(pid)
-            out["roles_tf"] = gitops.aws_roles_terraform(g, cfg)
+            out["roles_tf"] = gitops.aws_roles_terraform(g, cfg, names)
             try:
                 gitops.check_clone(cfg)
                 out["clone_ok"] = True
@@ -406,7 +422,8 @@ def make_handler(app):
         if a["errors"]:
             raise RuntimeError(f"{a['errors']} blocking issue(s) in the diagram. Fix them before proposing a change.")
         try:
-            rec = gitops.propose(g, a, cfg, app.data_dir / "worktrees", str(b.get("title") or "")[:120], str(b.get("body") or "")[:4000])
+            rec = gitops.propose(g, a, cfg, app.data_dir / "worktrees", str(b.get("title") or "")[:120], str(b.get("body") or "")[:4000],
+                                 envs=env_hcls(g))
         except gitops.GitOpsError as e:
             raise RuntimeError(str(e))
         except loom.LoomError as e:
@@ -416,11 +433,13 @@ def make_handler(app):
 
     def git_roles_tf(h, q, b, pid):
         g = app.store.load(pid)
-        h.send_file("orcastrator-github-oidc.tf", gitops.aws_roles_terraform(g, git_cfg(g)).encode(), "text/plain")
+        names = list(envs.ENVS) if envs.enabled(g["settings"]) else None
+        h.send_file("orcastrator-github-oidc.tf", gitops.aws_roles_terraform(g, git_cfg(g), names).encode(), "text/plain")
 
     def git_workflow(h, q, b, pid):
         g = app.store.load(pid)
-        h.send_file(gitops.workflow_name(pid), gitops.workflow(g, git_cfg(g)).encode(), "text/plain")
+        names = list(envs.ENVS) if envs.enabled(g["settings"]) else None
+        h.send_file(gitops.workflow_name(pid), gitops.workflow(g, git_cfg(g), names).encode(), "text/plain")
 
     def who():
         """Who made a policy change. Local mode: the GitHub login if there is one, else the computer's user."""
@@ -526,6 +545,105 @@ def make_handler(app):
         g["gen_hash"] = a["hash"]
         app.store.save(g)
         h.send_json({"project": g["project"], "analysis": {"errors": a["errors"], "warnings": a["warnings"]}})
+
+    def env_cfg(g):
+        return g["settings"].get("environments") or envs.defaults(g["settings"].get("region", "us-east-1"))
+
+    def env_refresh(g):
+        """Mark each pin applied when the environment's last successful apply was exactly its version."""
+        pid, cfg = g["project"]["id"], env_cfg(g)
+        out = {}
+        for e in envs.ENVS:
+            info = {"pin": (cfg.get("pins") or {}).get(e)}
+            if info["pin"]:
+                try:
+                    dg = envs.deploy_graph(app.store.dir(pid), g, e)
+                    a = app.analyze(dg)
+                    info.update(hash=a["hash"], errors=a["errors"], warnings=a["warnings"])
+                    run = app.runner.plan_state(pid, e)
+                    info["applied_hash"] = (run.get("applied") or {}).get("hash")
+                    info["plan"] = {k: (run.get("plan") or {}).get(k) for k in ("hash", "ts", "policy")} if run.get("plan") else None
+                    if info["applied_hash"] == a["hash"] and not info["pin"].get("applied"):
+                        envs.mark_applied(cfg, e, info["pin"]["version"])
+                    elif info["applied_hash"] != a["hash"]:
+                        info["pin"].pop("applied", None)
+                except (KeyError, RuntimeError, ValueError) as x:
+                    info["error"] = str(x)
+            out[e] = info
+        return cfg, out
+
+    def envs_view(g):
+        pid = g["project"]["id"]
+        cfg, per = env_refresh(g)
+        live = envs.version_id(envs.snapshot(g))
+        vers = []
+        for f in sorted((app.store.dir(pid) / "versions").glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)[:20]:
+            try:
+                v = json.loads(f.read_text())
+                vers.append({"id": v["id"], "time": v["time"], "note": v.get("note", "")})
+            except (OSError, ValueError, KeyError):
+                pass
+        return {"config": cfg, "envs": per, "live_version": live, "versions": vers, "log": envs.read_log(app.store.dir(pid)),
+                "order": list(envs.ENVS)}
+
+    def envs_get(h, q, b, pid):
+        h.send_json(envs_view(app.store.load(pid)))
+
+    def envs_set(h, q, b, pid):
+        g = app.store.load(pid)
+        g["settings"]["environments"] = envs.normalize(b, g["settings"].get("environments"), g["settings"].get("region", "us-east-1"))
+        app.store.save(g)
+        envs.log(app.store.dir(pid), {"event": "settings", "by": who(), "enabled": g["settings"]["environments"]["enabled"]})
+        h.send_json(envs_view(g))
+
+    def envs_release(h, q, b, pid):
+        g = app.store.load(pid)
+        if not envs.enabled(g["settings"]):
+            raise RuntimeError("Turn environments on first.")
+        if app.analyze(g)["errors"]:
+            raise RuntimeError("Fix the blocking issues in the diagram before releasing it.")
+        note = str(b.get("note") or "")[:200]
+        vid = envs.save_version(app.store.dir(pid), g, note)
+        g["settings"]["environments"] = envs.release(env_cfg(g), vid, who(), note)
+        app.store.save(g)
+        envs.log(app.store.dir(pid), {"event": "release", "by": who(), "env": "dev", "version": vid, "note": note})
+        h.send_json(envs_view(g))
+
+    def envs_promote(h, q, b, pid):
+        g = app.store.load(pid)
+        cfg, _ = env_refresh(g)
+        src, dst = str(b.get("from") or ""), str(b.get("to") or "")
+        g["settings"]["environments"] = envs.promote(cfg, src, dst, who())
+        app.store.save(g)
+        envs.log(app.store.dir(pid), {"event": "promote", "by": who(), "from": src, "env": dst, "version": cfg["pins"][dst]["version"]})
+        h.send_json(envs_view(g))
+
+    def envs_approve(h, q, b, pid):
+        g = app.store.load(pid)
+        cfg = envs.approve(env_cfg(g), str(b.get("version") or ""), who(), b.get("reason"))
+        g["settings"]["environments"] = cfg
+        app.store.save(g)
+        envs.log(app.store.dir(pid), {"event": "approve", "by": who(), "env": "production", "version": cfg["pins"]["production"]["version"],
+                                      "reason": cfg["pins"]["production"]["approval"]["reason"]})
+        h.send_json(envs_view(g))
+
+    def envs_run(h, q, b, pid, env):
+        g = app.store.load(pid)
+        if not envs.enabled(g["settings"]):
+            raise RuntimeError("Turn environments on first.")
+        action = b.get("action")
+        if action not in ("plan", "apply", "destroy"):
+            raise ValueError("unknown action")
+        dg = envs.deploy_graph(app.store.dir(pid), g, env)
+        if action in ("plan", "apply") and app.analyze(dg)["errors"]:
+            raise RuntimeError(f"The {env} version has blocking issues (policy or diagram). Fix them and release a new version.")
+        envs.check_run(env_cfg(g), env, action)
+        if action == "destroy" and b.get("confirm") != f"{pid}/{env}":
+            raise RuntimeError(f"Type {pid}/{env} to confirm destroy.")
+        job = app.runner.start(dg, action, {"env": env})
+        envs.log(app.store.dir(pid), {"event": "run", "by": who(), "env": env, "action": action,
+                                      "version": env_cfg(g)["pins"][env]["version"], "job": job.id})
+        h.send_json({"job": job.view(0)})
 
     def offline_status(h, q, b, pid):
         g = app.store.load(pid)
@@ -688,6 +806,9 @@ def make_handler(app):
         (P + "/git", "GET", git_get), (P + "/git", "POST", git_set), (P + "/git/propose", "POST", git_propose),
         (r"/api/golden", "GET", golden_info), (r"/api/golden/preview", "POST", golden_preview),
         (r"/api/golden/create", "POST", golden_create),
+        (P + "/envs", "GET", envs_get), (P + "/envs", "POST", envs_set), (P + "/envs/release", "POST", envs_release),
+        (P + "/envs/promote", "POST", envs_promote), (P + "/envs/approve", "POST", envs_approve),
+        (P + r"/envs/(dev|staging|production)/run", "POST", envs_run),
         (P + "/policy", "GET", policy_get), (P + "/policy", "POST", policy_set),
         (P + "/policy/override", "POST", policy_override), (P + r"/policy/override/(ov[0-9a-f]{1,20})/revoke", "POST", policy_revoke),
         (P + "/policy/scan", "POST", policy_scan),

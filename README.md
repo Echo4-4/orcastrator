@@ -304,6 +304,38 @@ unencrypted database storage; unencrypted EBS volumes. Everything else warns.
 
 Code: orca/policy.py, the `policy` command in orca/ci/ci.py, static/delivery.js.
 
+### Environments
+
+Turn on **Environments** on the Delivery tab to run a project as **dev**, **staging** and **production**.
+
+- **Separate state and settings.** Each environment has its own working folder and state (`envs/<env>/tf` in the
+  project folder, or `orcastrator/<project>/<env>/terraform.tfstate` in the S3 bucket), and its own region, AWS
+  profile or role to assume, and optional overrides (instance type, database class, multi-AZ). Resources get an
+  `Environment` tag. Use a separate AWS account per environment where you can: names such as the load balancer's
+  are the same in each.
+- **The same version moves on.** **Release diagram** saves a snapshot of the diagram as a version and puts it in dev.
+  **Promote** moves the version that *runs* in one environment to the next (dev to staging, staging to production),
+  one step at a time; it is refused until that version's Apply has succeeded there. Editing the diagram never
+  changes what staging or production run: release it to dev and promote it again.
+- **Production needs approval.** Each version promoted to production needs a written reason before Apply (or
+  Destroy) can run. This is checked on the server, and saving a diagram cannot forge or remove it. Destroy asks
+  you to type `<project>/<env>`.
+- Every release, promotion, approval and run is appended to `env-log.jsonl` (History on the card).
+
+**With Git.** When environments are on, Propose change writes `<folder>/envs/<env>/main.tf` for each environment
+(all from the same diagram), and the workflow:
+
+- plans dev on pull requests and applies dev after merge (comparing with the reviewed plan, as before);
+- promotes a commit with **Actions → this workflow → Run workflow**: choose staging or production and give the
+  full commit SHA. `promote-plan` checks that the commit deployed successfully in the environment before (GitHub's
+  deployment records), plans with the read-only role and shows the plan; `promote` runs in the GitHub environment
+  (so production waits for its reviewers), plans again, stops if the plan differs from the one shown, and applies.
+- An environment can use its own apply role (another AWS account); the AWS roles Terraform trusts
+  `environment:dev`, `environment:staging` and `environment:production`, and lets the plan role run from the base
+  branch for promotions.
+
+Code: orca/envs.py, the environment routes in orca/server.py, `_jobs_promote` in orca/gitops.py, static/delivery.js.
+
 ## Loom (Git & GitHub) inside Orcastrator
 
 The home page has a **Loom** card (and a sidebar entry). Unlike Orca, Loom is built in: there is no second server and

@@ -6,6 +6,7 @@
     python3 .orcastrator/ci.py compare reviewed/plan.sha256 plan.json  stop if the new plan differs from the reviewed one
     python3 .orcastrator/ci.py reviewed-plan <workflow file> <artifact> <out dir>   fetch the plan reviewed in the merged PR
     python3 .orcastrator/ci.py policy <project dir> plan.json        apply the project's policy to the plan
+    python3 .orcastrator/ci.py deployed <environment> <sha>          stop unless the commit deployed there successfully
 
 Never prints a sensitive value: the redacted plan keeps only resource addresses, actions and non-sensitive attributes.
 """
@@ -262,6 +263,23 @@ def reviewed_plan(workflow, artifact, out_dir):
     print(f"Reviewed plan: pull request #{merged[0]['number']}, run {runs[0]['databaseId']}.")
 
 
+def deployed(env, sha):
+    """A promotion moves one commit on: it must have deployed successfully to the environment before. GitHub records a
+    deployment for every job that runs in an environment, so this reads those records."""
+    if not re.fullmatch(r"[0-9a-f]{40}", sha or ""):
+        die("Give the full 40-character commit SHA to promote.")
+    if not re.fullmatch(r"[A-Za-z0-9_\-]{1,60}", env or ""):
+        die("Unknown environment.")
+    repo = os.environ["GITHUB_REPOSITORY"]
+    deps = json.loads(gh("api", f"repos/{repo}/deployments?environment={env}&sha={sha}&per_page=20") or "[]")
+    for d in deps:
+        sts = json.loads(gh("api", f"repos/{repo}/deployments/{d['id']}/statuses?per_page=1") or "[]")
+        if sts and sts[0].get("state") == "success":
+            print(f"Commit {sha[:7]} runs in {env} (deployment {d['id']}).")
+            return
+    die(f"Commit {sha[:7]} has no successful deployment in {env}. Promote one step at a time, with a commit that runs in {env}.")
+
+
 def main(argv):
     if not argv or argv[0] in ("-h", "--help"):
         print(__doc__)
@@ -289,6 +307,8 @@ def main(argv):
                 "Something changed after review: another merge, a change made outside Terraform, or a new provider "
                 "version. Open a new pull request so the new plan can be reviewed.")
         print(f"The plan is the same as the reviewed one ({got[:16]}).")
+    elif cmd == "deployed":
+        deployed(argv[1], argv[2])
     elif cmd == "reviewed-plan":
         reviewed_plan(argv[1], argv[2], argv[3])
     elif cmd == "policy":

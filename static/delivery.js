@@ -257,3 +257,67 @@ DLV.cards.push({ id: "policy", title: "Policy", draw: async body => {
     : el("div", { class: "mut" }, "No changes yet. The defaults are in force.")));
   body.replaceChildren(...kids);
 } });
+
+/* ---- Environments: dev, staging, production; release, promote the same version, approve production ---- */
+const dvShort = v => v ? v.slice(0, 7) : "–";
+DLV.cards.push({ id: "envs", title: "Environments", draw: async body => {
+  const d = await api("GET", `/project/${S.pid}/envs`), cfg = d.config, items = JSON.parse(JSON.stringify(cfg.items || {}));
+  const on = el("input", { type: "checkbox", checked: !!cfg.enabled, id: "dv-env-on" });
+  const kids = [el("p", { class: "mut" }, "Dev, staging and production, each with its own state and settings. Release the diagram to dev, then promote the same version to staging and production. Production needs a written approval for each version."),
+    el("label", { class: "gp-check", for: "dv-env-on" }, on, " Use environments for this project")];
+  const fld = (e, k, ph) => el("input", { value: items[e]?.[k] || "", placeholder: ph || "", spellcheck: "false", "aria-label": `${e} ${k}`, oninput: ev => items[e][k] = ev.target.value.trim() });
+  const settings = el("table", { class: "t dv-envset" }, el("tr", {}, el("th", {}, ""), ...d.order.map(e => el("th", {}, e))),
+    el("tr", {}, el("td", {}, "Region"), ...d.order.map(e => el("td", {}, fld(e, "region", "us-east-1")))),
+    el("tr", {}, el("td", {}, "AWS profile"), ...d.order.map(e => el("td", {}, fld(e, "profile", "default")))),
+    el("tr", {}, el("td", {}, "Role to assume"), ...d.order.map(e => el("td", {}, fld(e, "role_arn", "optional")))),
+    el("tr", {}, el("td", {}, "Instance type"), ...d.order.map(e => el("td", {}, fld(e, "instance_type", "as drawn")))),
+    el("tr", {}, el("td", {}, "Database class"), ...d.order.map(e => el("td", {}, fld(e, "db_instance_class", "as drawn")))),
+    el("tr", {}, el("td", {}, "GitHub apply role"), ...d.order.map(e => el("td", {}, fld(e, "apply_role", "default")))));
+  kids.push(dvDetails("Settings per environment", el("p", { class: "mut" }, "Use a separate AWS account (profile or role) per environment where you can: names such as the load balancer's are the same in each. Each environment keeps its own state: envs/<environment>/tf here, or orcastrator/<project>/<environment>/terraform.tfstate in the S3 bucket."), settings),
+    el("div", { class: "dv-row" }, el("button", { class: "primary", type: "button", onclick: async () => {
+      try { await api("POST", `/project/${S.pid}/envs`, { enabled: on.checked, items }); toast("Environments saved."); dvRedraw("envs"); } catch (e) { fail(e); } } }, "Save")));
+  if (cfg.enabled) {
+    const out = el("div", {});
+    const run = async (env, action) => {
+      let confirmText;
+      if (action === "destroy") { confirmText = prompt(`Destroy everything in ${env}? Type ${S.pid}/${env} to confirm.`); if (!confirmText) return; }
+      else if (action === "apply" && !confirm(`Apply version ${dvShort(d.envs[env].pin?.version)} to ${env}?`)) return;
+      try { const r = await api("POST", `/project/${S.pid}/envs/${env}/run`, { action, confirm: confirmText }); dvFollow(out, r.job, () => setTimeout(() => dvRedraw("envs"), 800)); } catch (e) { fail(e); }
+    };
+    const col = env => {
+      const x = d.envs[env], pin = x.pin, prev = { staging: "dev", production: "staging" }[env];
+      const state = !pin ? el("span", { class: "st" }, "empty") : pin.applied ? el("span", { class: "st ok" }, "running") : x.applied_hash ? el("span", { class: "st wn" }, "older version running") : el("span", { class: "st wn" }, "not applied");
+      const box = el("div", { class: "dv-env" + (env === "production" ? " prod" : "") }, el("div", { class: "dv-envh" }, el("b", {}, env), state),
+        el("div", { class: "mono dv-ver" }, pin ? "version " + dvShort(pin.version) : "no version yet"),
+        pin ? el("div", { class: "mut" }, `${pin.from ? "promoted from " + pin.from : "released"} by ${pin.by} · ${dvWhen(pin.time)}`) : "",
+        x.error ? dvMsg(x.error, "bad") : "", x.errors ? dvMsg(`${x.errors} blocking issue(s) in this version`, "bad") : "");
+      if (env === "production" && pin) box.append(pin.approval
+        ? el("div", { class: "dv-msg ok" }, `Approved by ${pin.approval.by}: ${pin.approval.reason}`)
+        : (() => { const r = el("input", { placeholder: "Why this version may go to production (recorded)", maxlength: "500", "aria-label": "Approval reason" });
+          return el("div", { class: "dv-approve" }, el("div", { class: "dv-msg warn" }, "Needs approval before Apply."), r,
+            el("button", { type: "button", onclick: async () => { try { await api("POST", `/project/${S.pid}/envs/approve`, { version: pin.version, reason: r.value }); toast("Approved."); dvRedraw("envs"); } catch (e) { fail(e); } } }, "Approve this version")); })());
+      const btns = el("div", { class: "dv-row" });
+      if (env === "dev") btns.append(el("button", { class: "primary", type: "button", onclick: async () => {
+        const note = prompt("Release the current diagram to dev. A note for this version (optional):", "");
+        if (note === null) return;
+        try { await api("POST", `/project/${S.pid}/envs/release`, { note }); toast("Released to dev."); dvRedraw("envs"); } catch (e) { fail(e); } } },
+        d.envs.dev.pin && d.envs.dev.pin.version === d.live_version ? "Release again" : "Release diagram"));
+      if (prev) btns.append(el("button", { type: "button", disabled: !d.envs[prev].pin?.applied, title: d.envs[prev].pin?.applied ? "" : `Apply a version in ${prev} first`, onclick: async () => {
+        try { await api("POST", `/project/${S.pid}/envs/promote`, { from: prev, to: env }); toast(`Promoted to ${env}.`); dvRedraw("envs"); } catch (e) { fail(e); } } }, `Promote from ${prev}`));
+      if (pin) btns.append(el("button", { type: "button", onclick: () => run(env, "plan") }, "Plan"),
+        el("button", { type: "button", disabled: env === "production" && !pin.approval, onclick: () => run(env, "apply") }, "Apply"),
+        el("button", { type: "button", class: "del", onclick: () => run(env, "destroy") }, "Destroy"));
+      box.append(btns);
+      return box;
+    };
+    kids.push(el("div", { class: "dv-envs" }, ...d.order.map(col)),
+      d.envs.dev.pin && d.envs.dev.pin.version !== d.live_version ? dvMsg("The diagram has changed since the version in dev. Release it to try the change in dev.", "") : "",
+      out, el("p", { class: "mut" }, "In GitHub, the workflow applies dev after merge. To promote, open Actions, choose this project's workflow, “Run workflow”, pick staging or production and paste the commit SHA that runs in the environment before. Production waits for the reviewers of its GitHub environment."),
+      dvDetails(`History (${d.log.length})`, d.log.length ? el("table", { class: "t" }, el("tr", {}, el("th", {}, "When"), el("th", {}, "Who"), el("th", {}, "What")),
+        ...d.log.map(x => el("tr", {}, el("td", { class: "mut" }, dvWhen(x.time)), el("td", {}, x.by || ""),
+          el("td", {}, x.event === "release" ? `Released ${dvShort(x.version)} to dev${x.note ? ": " + x.note : ""}` : x.event === "promote" ? `Promoted ${dvShort(x.version)} from ${x.from} to ${x.env}`
+            : x.event === "approve" ? `Approved ${dvShort(x.version)} for production: ${x.reason}` : x.event === "run" ? `${x.action} ${x.env} (version ${dvShort(x.version)})` : `Settings (environments ${x.enabled ? "on" : "off"})`))))
+        : el("div", { class: "mut" }, "Nothing yet.")));
+  }
+  body.replaceChildren(...kids);
+} });
