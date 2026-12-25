@@ -4,6 +4,18 @@ All notable changes to Orcastrator. The version lives in `orca/__init__.py` (`py
 prints it, and the sidebar shows it under the Orcastrator name). Versions follow [Semantic Versioning](https://semver.org): a new feature raises
 the middle number, a fix raises the last one.
 
+## 0.3.0: Shared state in S3
+
+- New **Delivery** tab on every AWS project (`/aws/<project>/dlv`).
+- Optional S3 remote state per project: encrypted, S3 native locking (`use_lockfile`), checked on the server.
+  Terraform or OpenTofu 1.10+ is required for it, and every run checks the version.
+- Steps to create the state bucket (Terraform file or AWS CLI): versioning, KMS encryption, public access blocked,
+  TLS only. Orcastrator never creates it. A least-privilege IAM policy for the state is shown too.
+- **Migrate state**: backs up local state (with checksums) to `tf/state-backups/`, runs `init -migrate-state`, checks
+  every resource arrived, and only then removes the local files. **Back up now** at any time.
+- Runs refuse to use a new backend while the state still sits in the old one.
+- An S3 backend written in the code editor is read back into the project's settings.
+
 ## 0.2.0: The latest Loom
 
 - Loom inside Orcastrator is now the full, current Loom: sync, error doctor, conflict resolver, hunk and line staging,

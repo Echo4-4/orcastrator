@@ -7,7 +7,7 @@ import subprocess
 import threading
 import time
 
-from . import offline
+from . import offline, remote_state
 
 ADDR = re.compile(r"^(?:# )?((?:data\.)?[a-z][a-z0-9_]*\.[A-Za-z0-9_\-]+)(?:\[[^\]]*\])?(?::| will | must | has |$)")
 
@@ -140,15 +140,39 @@ class Runner:
             am = gen["addr_map"]
             common = ["-input=false", "-no-color"]
             act = job.action
+            be = st.get("backend") or {}
+            wanted = remote_state.fingerprint(be, st.get("_state_key"))
+            if be.get("type") == "s3" and act != "offline":
+                info = remote_state.tool_info(tf_binary())
+                job.emit(info["note"], "info" if info["ok"] else "err")
+                if not info["ok"]:
+                    job.status = "failed"
+                    return
+                job.emit(f"State: {wanted} (encrypted, S3 native locking)", "info")
+            if act not in ("offline", "migrate"):
+                why = self._backend_guard(d, wanted)
+                if why:
+                    job.emit(why, "err")
+                    job.status = "failed"
+                    return
 
             def need_init():
-                if (d / ".terraform").exists() and (d / ".terraform.lock.hcl").exists():
+                if (d / ".terraform").exists() and (d / ".terraform.lock.hcl").exists() and remote_state.read_mark(d) == wanted:
                     return 0
-                return self._exec(job, ["init"] + common, d, env, am)[0]
+                return do_init()
+
+            def do_init():
+                changed = (d / ".terraform").exists() and remote_state.read_mark(d) != wanted
+                rc_ = self._exec(job, ["init"] + (["-reconfigure"] if changed else []) + common, d, env, am)[0]
+                if rc_ == 0:
+                    remote_state.write_mark(d, wanted)
+                return rc_
 
             rc = 0
             if act == "init":
-                rc = self._exec(job, ["init"] + common, d, env, am)[0]
+                rc = do_init()
+            elif act == "migrate":
+                rc = self._migrate(job, d, env, am, wanted)
             elif act == "offline":
                 rc = self._offline(job, d, gen, env, am)
             elif act == "validate":
@@ -184,6 +208,59 @@ class Runner:
         finally:
             job.ended = time.time()
             self._persist(job)
+
+    @staticmethod
+    def _backend_guard(d, wanted):
+        """Refuse to run against a new backend while the old one still holds the state (that would plan to recreate
+        everything). The way forward is Migrate state, which backs up first."""
+        mark = remote_state.read_mark(d)
+        if mark in (None, wanted):
+            return None
+        local = remote_state.local_state(d)["resources"]
+        if wanted != "local" and mark == "local" and local:
+            return (f"This project's state is still on this computer ({local} resource(s)) but the project now uses {wanted}. "
+                    "Press Migrate state on the Delivery tab first: Orcastrator backs up the local state, then moves it.")
+        if mark != "local" and mark != wanted:
+            return (f"The state was last used at {mark}, but the project now uses {wanted}. Press Migrate state on the "
+                    "Delivery tab to move it (or change the setting back).")
+        return None
+
+    def _migrate(self, job, d, env, am, wanted):
+        """Back up local state, move it with init -migrate-state, then check the same resources arrived."""
+        mark = remote_state.read_mark(d)
+        if mark == wanted and (d / ".terraform").exists():
+            job.emit(f"The state is already at {wanted}. Nothing to migrate.", "info")
+            return 0
+        before = remote_state.state_addresses(d / "terraform.tfstate") if (d / "terraform.tfstate").is_file() else None
+        rec = remote_state.backup(d, f"before migrating to {wanted}")
+        if rec:
+            job.emit(f"Backed up local state to tf/state-backups/{rec['id']}/ ({rec['resources']} resource(s), "
+                     "checksums verified).", "info")
+        else:
+            job.emit("There is no local state file to back up.", "info")
+        args = ["init", "-migrate-state", "-force-copy", "-input=false", "-no-color"]
+        rc = self._exec(job, args, d, env, am)[0]
+        if rc != 0:
+            job.emit("Migration failed; nothing was removed. Your backup is in tf/state-backups/.", "err")
+            return rc
+        rc2, out = self._exec(job, ["state", "list"], d, env, {}, capture=True)
+        after = sorted(l.strip() for l in out.splitlines() if l.strip()) if rc2 == 0 else None
+        if before is not None:
+            if after is None or set(after) != set(before):
+                missing = sorted(set(before) - set(after or []))
+                job.emit("The new state does not hold the same resources as the old one"
+                         + (f" (missing: {', '.join(missing[:10])})" if missing else "") +
+                         ". Nothing was removed; your backup is in tf/state-backups/. Check the bucket and key, then try again.", "err")
+                return 1
+            job.emit(f"Checked: all {len(after)} resource(s) are in the new state.", "info")
+        remote_state.write_mark(d, wanted)
+        if wanted != "local" and rec:
+            for n in remote_state.STATE_FILES:            # the verified copies stay in state-backups/
+                (d / n).unlink(missing_ok=True)
+            job.emit("Removed the old local state files (verified copies are in tf/state-backups/).", "info")
+        if after is not None:
+            (d / "state.json").write_text(json.dumps({"addresses": after, "ts": int(time.time())}))
+        return 0
 
     def offline_dir(self, pid):
         return self.workdir(pid) / "offline"

@@ -12,12 +12,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, loom, offline, providers, requirements
+from . import __version__, loom, offline, providers, remote_state, requirements
 from .clone import duplicate
 from .model import Store, empty_graph, slug
 from .panel import Panel
 from .reconcile import import_new, reconcile
-from .runner import Runner, check_credentials, tool_versions
+from .runner import Runner, check_credentials, tf_binary, tool_versions
 from .servers import Servers
 from .templates import TEMPLATES, build
 
@@ -47,6 +47,12 @@ class App:
         except Exception as e:  # noqa: BLE001
             return {"hcl": "", "hash": "", "blocks": {}, "addr_map": {}, "issues": [], "errors": 0, "warnings": 0,
                     "gen_error": f"{type(e).__name__}: {e}"}
+        be = (graph.get("settings") or {}).get("backend") or {}
+        if be.get("type") == "s3":
+            try:
+                remote_state.normalize(be, graph["project"]["id"], graph["settings"].get("region"))
+            except ValueError as e:
+                issues.append({"node": None, "sev": "error", "code": "backend_invalid", "msg": f"Remote state settings: {e}"})
         gen["issues"] = issues
         gen["errors"] = sum(1 for i in issues if i["sev"] == "error")
         gen["warnings"] = sum(1 for i in issues if i["sev"] == "warn")
@@ -309,6 +315,40 @@ def make_handler(app):
         job = app.runner.start(g, action)
         h.send_json({"job": job.view(0)})
 
+    def state_get(h, q, b, pid):
+        g = app.store.load(pid)
+        h.send_json(remote_state.describe(g["settings"], pid, app.runner.workdir(pid), tf_binary()))
+
+    def state_set(h, q, b, pid):
+        """Save the State settings (checked here, not only in the page)."""
+        g = app.store.load(pid)
+        cfg = remote_state.normalize(b.get("backend"), pid, g["settings"].get("region"))
+        g["settings"]["backend"] = cfg
+        a = app.analyze(g)
+        g["gen_hash"] = a["hash"]
+        app.store.save(g)
+        h.send_json({"settings": g["settings"], "analysis": a,
+                     "state": remote_state.describe(g["settings"], pid, app.runner.workdir(pid), tf_binary())})
+
+    def state_migrate(h, q, b, pid):
+        g = app.store.load(pid)
+        if app.analyze(g)["errors"]:
+            raise RuntimeError("Fix the red issues in the diagram first.")
+        h.send_json({"job": app.runner.start(g, "migrate").view(0)})
+
+    def state_backup(h, q, b, pid):
+        rec = remote_state.backup(app.runner.workdir(pid), "manual")
+        if not rec:
+            raise ValueError("There is no local state file to back up.")
+        h.send_json({"backup": rec})
+
+    def state_bucket_tf(h, q, b, pid):
+        g = app.store.load(pid)
+        cfg = g["settings"].get("backend") or {}
+        if cfg.get("type") != "s3":
+            raise ValueError("Choose S3 and save first.")
+        h.send_file("state-bucket.tf", remote_state.bucket_terraform(cfg).encode(), "text/plain")
+
     def offline_status(h, q, b, pid):
         g = app.store.load(pid)
         hcl = app.analyze(g)["hcl"]
@@ -464,6 +504,9 @@ def make_handler(app):
         (P + "/run", "POST", do_run),
         (P + "/job", "GET", get_job), (P + "/offline", "GET", offline_status), (P + "/offline", "POST", do_offline),
         (P + "/runs", "GET", runs),
+        (P + "/state", "GET", state_get), (P + "/state", "POST", state_set),
+        (P + "/state/migrate", "POST", state_migrate), (P + "/state/backup", "POST", state_backup),
+        (P + "/state/bucket.tf", "GET", state_bucket_tf),
         (P + "/versions", "GET", versions), (P + "/versions", "POST", snapshot),
         (P + "/restore", "POST", restore),
         (P + "/export", "GET", export),

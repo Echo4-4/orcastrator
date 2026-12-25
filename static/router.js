@@ -3,7 +3,7 @@
    when a view opens, and opens the right view for the address on load, Back/Forward and refresh.
    The server answers each of these paths with the same page (see PAGE in orca/server.py). */
 (() => {
-  const AWS_TABS = ["ov", "arch", "res", "sec"], TITLES = { aws: "AWS", azure: "Azure", gcp: "Google Cloud", orca: "Orca", loom: "Loom", servers: "Servers", requirements: "Requirements", help: "Help" };
+  const AWS_TABS = ["ov", "arch", "res", "sec", "dlv"], TITLES = { aws: "AWS", azure: "Azure", gcp: "Google Cloud", orca: "Orca", loom: "Loom", servers: "Servers", requirements: "Requirements", help: "Help" };
   let quiet = 0;                                   // > 0 while an address is being applied: don't write history
   const here = () => location.pathname.replace(/\/+$/, "") || "/";
   const on = id => { const e = document.getElementById(id); return !!e && e.classList.contains("on"); };

@@ -120,7 +120,7 @@ Every page has its own address, so refresh, Back/Forward, bookmarks and shared l
 
     /                         dashboard
     /aws                      AWS projects and templates
-    /aws/<project>/<tab>      a project; tab is ov, arch, res or sec
+    /aws/<project>/<tab>      a project; tab is ov, arch, res, sec or dlv (Delivery)
     /servers                  EC2 servers
     /servers/<project>/<name> one server
     /orca                     Orca (Docker panel)
@@ -170,6 +170,50 @@ Anywhere Orca shows a container with a published port (the Containers list, a co
 Run dialog once the container is up), it shows the full link, e.g. `http://localhost:8080`, with a copy button.
 Random host ports are resolved after start. For remote Docker hosts the link uses that host's address.
 Ports that are not published to the host (no `-p`) have no link, because nothing is reachable there.
+
+## Delivery tab
+
+Each AWS project has a **Delivery** tab (`/aws/<project>/dlv`): where its Terraform state is kept, and (in later
+versions) how its changes reach AWS.
+
+### Shared state in S3
+
+By default a project's state stays on this computer (`tf/terraform.tfstate` in the project folder). That is right for
+one person. For a team, or for the Git workflow, switch the project to **Shared in S3**:
+
+- Orcastrator writes a `backend "s3"` block with `encrypt = true` and **S3 native locking** (`use_lockfile = true`: a
+  `.tflock` file next to the state; no DynamoDB table). The block holds only the bucket, key, region and an optional
+  KMS key id. No credentials: AWS access comes from your profile, environment or SSO as usual.
+- S3 locking needs **Terraform 1.10+ or OpenTofu 1.10+**. The tab shows the version found, and every run checks it
+  and stops with a clear message if it is older.
+- **Orcastrator never creates the bucket.** The tab gives you a small Terraform file (`state-bucket.tf`, also a
+  download) and the same steps as AWS CLI commands: versioning on, KMS encryption, all public access blocked, ACLs
+  off, plain-HTTP requests refused, old versions kept for 90 days, `prevent_destroy`. It also shows a least-privilege
+  IAM policy for this project's state object and its lock file.
+- The settings are checked on the server (bucket name, key path, region, KMS key format), not only in the page.
+
+**Moving existing local state to S3**
+
+1. Create the bucket once with `state-bucket.tf` or the CLI commands (it costs a few cents a month).
+2. On the Delivery tab choose **Shared in S3**, enter the bucket, press **Save**.
+3. Press **Migrate state**. Orcastrator first copies `terraform.tfstate` (and its `.backup`) to
+   `tf/state-backups/<time>/` and checks the copy's SHA-256, then runs `init -migrate-state`, then checks that every
+   resource is in the new state. Only then does it remove the local files (the checked copies stay). If anything is
+   missing it stops and removes nothing.
+4. Run **Plan**: it should report no changes.
+
+Until you migrate, Plan, Apply and Destroy refuse to run against the new backend, because an empty bucket would make
+Terraform plan to create everything again. **Back up now** makes a copy at any time. To go back to local state,
+choose **On this computer**, save, and migrate again.
+
+Doing it by hand instead:
+
+    cd ~/.orcastrator/projects/<project>/tf
+    mkdir -p state-backups/manual && cp terraform.tfstate* state-backups/manual/
+    terraform init -migrate-state
+    terraform plan        # expect: No changes
+
+Code: orca/remote_state.py, the `migrate` action in orca/runner.py, static/delivery.js.
 
 ## Loom (Git & GitHub) inside Orcastrator
 

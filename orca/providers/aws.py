@@ -294,7 +294,14 @@ def header_blocks(graph):
     st = graph["settings"]
     out = []
     if not st.get("terraform_raw"):
-        out.append('terraform {\n  required_version = ">= 1.6"\n\n  required_providers {\n    aws = {\n'
+        be = st.get("backend") or {}
+        if be.get("type") == "s3" and be.get("bucket"):
+            from .. import remote_state                 # S3 native locking (use_lockfile) needs 1.10+
+            back = "\n\n" + "\n".join("  " + l for l in remote_state.backend_lines(be, st.get("_state_key")))
+            need = "1.10"
+        else:
+            back, need = "", "1.6"
+        out.append(f'terraform {{\n  required_version = ">= {need}"{back}\n\n  required_providers {{\n    aws = {{\n'
                    '      source  = "hashicorp/aws"\n      version = "~> 6.0"\n    }\n  }\n}')
     if not st.get("provider_raw"):
         lines = [f"region = {quote(st.get('region', 'us-east-1'))}"]
@@ -567,6 +574,25 @@ def parse_node(node, block, res):
             node["extra"].append({"kind": "block", "key": b.type, "text": b.raw})
 
 
+S3_BACKEND_KEYS = {"bucket", "key", "region", "encrypt", "use_lockfile", "kms_key_id"}
+
+
+def parse_s3_backend(b):
+    """backend "s3" with literal bucket/key/region (and encrypt/use_lockfile/kms_key_id) -> settings.backend, else None."""
+    if b.labels != ["s3"] or b.blocks or not {"bucket", "key", "region"} <= set(b.attrs) <= S3_BACKEND_KEYS:
+        return None
+    vals = {}
+    for k, at in b.attrs.items():
+        ev = hcl.evaluate(at.raw)
+        if ev[0] != "lit":
+            return None
+        vals[k] = ev[1]
+    if vals.get("encrypt") is False or vals.get("use_lockfile") is False:
+        return None                       # kept verbatim: Orcastrator always writes encrypt and use_lockfile = true
+    return {"type": "s3", "bucket": vals["bucket"], "key": vals["key"], "region": vals["region"],
+            "kms_key_id": vals.get("kms_key_id", ""), "encrypt": True, "use_lockfile": True}
+
+
 def parse(text, region="us-east-1"):
     items = hcl.parse(text)
     res = Res()
@@ -593,8 +619,14 @@ def parse(text, region="us-east-1"):
                 res.nodes.append(n)
                 res.report.append({"addr": f"{tf}.{name}", "status": "raw", "detail": "no visual model yet; kept verbatim"})
         elif t == "terraform":
-            ok = set(it.attrs) <= {"required_version"} and all(b.type == "required_providers" for b in it.blocks)
-            if ok:
+            be = [b for b in it.blocks if b.type == "backend"]
+            s3 = parse_s3_backend(be[0]) if len(be) == 1 else None
+            ok = set(it.attrs) <= {"required_version"} and all(b.type == "required_providers" or (b in be and s3) for b in it.blocks)
+            if ok and s3:
+                res.settings["backend"] = s3
+                res.report.append({"addr": "terraform", "status": "mapped",
+                                   "detail": "S3 backend read into the project's State settings (change it on the Delivery tab)"})
+            elif ok:
                 res.report.append({"addr": "terraform", "status": "mapped", "detail": "regenerated (version constraints are normalized)"})
             else:
                 res.settings["terraform_raw"] = True
