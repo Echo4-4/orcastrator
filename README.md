@@ -215,6 +215,44 @@ Doing it by hand instead:
 
 Code: orca/remote_state.py, the `migrate` action in orca/runner.py, static/delivery.js.
 
+### Changes through Git
+
+Link a project to a GitHub repository on the Delivery tab: the repository (`owner/name`), a local clone of it, the
+base branch and a folder for the project (default `infra/<project>`).
+
+**Propose change** (needs the GitHub login from the Loom page) works in a separate git worktree, so your own checkout
+and its uncommitted work are never touched. It creates the branch `orcastrator/<project>/<time>` from the base
+branch, writes `main.tf`, the diagram (`<project>.orca.json`, without local paths), `.orcastrator.json` (the policy
+the workflow reads), the workflow and `.orcastrator/ci.py`, commits, pushes and opens a pull request.
+
+The generated workflow, `.github/workflows/orcastrator-<project>.yml`:
+
+| Job | When | AWS access |
+|---|---|---|
+| Format and validate | every pull request and push | none |
+| Plan | pull requests from this repository only; **never from forks** | read-only plan role (OIDC) |
+| Apply | push to the base branch (after merge), in the GitHub environment `production` | separate apply role (OIDC) |
+
+- **No AWS keys are stored.** Both jobs get short-lived credentials through GitHub OIDC. The Delivery tab gives you the
+  Terraform for the OIDC provider and the two roles: the plan role trusts only `repo:<owner/name>:pull_request` and
+  has `ReadOnlyAccess` plus read access to the state; the apply role trusts only the `production` environment.
+  Run it once by hand, paste the two role ARNs into the form, and protect the `production` environment in GitHub
+  (required reviewers, base branch only).
+- **Sensitive values are removed from the plan.** `ci.py redact` keeps only addresses, actions and non-sensitive
+  values (everything Terraform marks sensitive, plus values that look like keys, passwords or user data). The raw
+  plan never leaves the runner; only the redacted plan, its fingerprint and a summary are uploaded and posted on the
+  pull request.
+- **The reviewed plan is the applied plan.** After merge, the apply job plans again, downloads the fingerprint of
+  the plan that was reviewed in the pull request, and stops without applying if they differ (for example because
+  of another merge or a change made outside Terraform).
+- Plan and apply need shared state (S3, above) and the two roles. Without them the workflow only checks and
+  validates, and says why in a comment at its top.
+
+Back in Orcastrator, the card lists the project's pull requests with their checks, the plan posted on each, and the
+deployment run of each merged commit on the base branch.
+
+Code: orca/gitops.py, orca/ci/ci.py (copied into the repo as `.orcastrator/ci.py`), static/delivery.js.
+
 ## Loom (Git & GitHub) inside Orcastrator
 
 The home page has a **Loom** card (and a sidebar entry). Unlike Orca, Loom is built in: there is no second server and

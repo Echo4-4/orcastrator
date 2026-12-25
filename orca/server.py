@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, loom, offline, providers, remote_state, requirements
+from . import __version__, gitops, loom, offline, providers, remote_state, requirements
 from .clone import duplicate
 from .model import Store, empty_graph, slug
 from .panel import Panel
@@ -30,7 +30,8 @@ LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
 
 class App:
     def __init__(self, data_dir, extra_hosts=()):
-        self.store = Store(Path(data_dir).expanduser() / "projects")
+        self.data_dir = Path(data_dir).expanduser()
+        self.store = Store(self.data_dir / "projects")
         self.runner = Runner(self.store, providers)
         self.token = secrets.token_urlsafe(24)
         self.hosts = LOCAL_HOSTS | set(extra_hosts)
@@ -349,6 +350,68 @@ def make_handler(app):
             raise ValueError("Choose S3 and save first.")
         h.send_file("state-bucket.tf", remote_state.bucket_terraform(cfg).encode(), "text/plain")
 
+    def git_cfg(g):
+        cfg = (g["settings"].get("git") or {})
+        if not cfg.get("repo"):
+            raise ValueError("Link this project to a GitHub repository first.")
+        return cfg
+
+    def git_get(h, q, b, pid):
+        g = app.store.load(pid)
+        cfg = g["settings"].get("git") or {}
+        out = {"config": cfg, "login": loom.core.GH_LOGIN.status(), "proposals": gitops.read_proposals(app.store.dir(pid) / "proposals.json"),
+               "remote_state": remote_state.is_s3(g["settings"])}
+        if cfg.get("repo"):
+            out["workflow"] = gitops.workflow(g, cfg)
+            out["workflow_path"] = ".github/workflows/" + gitops.workflow_name(pid)
+            out["roles_tf"] = gitops.aws_roles_terraform(g, cfg)
+            try:
+                gitops.check_clone(cfg)
+                out["clone_ok"] = True
+            except gitops.GitOpsError as e:
+                out["clone_ok"], out["clone_note"] = False, str(e)
+            if q.get("live") == "1" and out["login"].get("connected"):
+                try:
+                    out["status"] = gitops.status(g, cfg, out["proposals"])
+                except loom.LoomError as e:
+                    out["status_error"] = str(e.detail)
+        h.send_json(out)
+
+    def git_set(h, q, b, pid):
+        g = app.store.load(pid)
+        cfg = gitops.normalize(b.get("git"), pid)
+        if cfg and cfg.get("clone"):
+            try:
+                gitops.check_clone(cfg)
+            except gitops.GitOpsError as e:
+                raise ValueError(str(e))
+        g["settings"]["git"] = cfg
+        app.store.save(g)
+        h.send_json({"settings": g["settings"]})
+
+    def git_propose(h, q, b, pid):
+        g = app.store.load(pid)
+        cfg = git_cfg(g)
+        a = app.analyze(g)
+        if a["errors"]:
+            raise RuntimeError(f"{a['errors']} blocking issue(s) in the diagram. Fix them before proposing a change.")
+        try:
+            rec = gitops.propose(g, a, cfg, app.data_dir / "worktrees", str(b.get("title") or "")[:120], str(b.get("body") or "")[:4000])
+        except gitops.GitOpsError as e:
+            raise RuntimeError(str(e))
+        except loom.LoomError as e:
+            raise RuntimeError(f"GitHub refused: {e.detail}")
+        gitops.add_proposal(app.store.dir(pid) / "proposals.json", rec)
+        h.send_json({"proposal": rec})
+
+    def git_roles_tf(h, q, b, pid):
+        g = app.store.load(pid)
+        h.send_file("orcastrator-github-oidc.tf", gitops.aws_roles_terraform(g, git_cfg(g)).encode(), "text/plain")
+
+    def git_workflow(h, q, b, pid):
+        g = app.store.load(pid)
+        h.send_file(gitops.workflow_name(pid), gitops.workflow(g, git_cfg(g)).encode(), "text/plain")
+
     def offline_status(h, q, b, pid):
         g = app.store.load(pid)
         hcl = app.analyze(g)["hcl"]
@@ -507,6 +570,8 @@ def make_handler(app):
         (P + "/state", "GET", state_get), (P + "/state", "POST", state_set),
         (P + "/state/migrate", "POST", state_migrate), (P + "/state/backup", "POST", state_backup),
         (P + "/state/bucket.tf", "GET", state_bucket_tf),
+        (P + "/git", "GET", git_get), (P + "/git", "POST", git_set), (P + "/git/propose", "POST", git_propose),
+        (P + "/git/roles.tf", "GET", git_roles_tf), (P + "/git/workflow.yml", "GET", git_workflow),
         (P + "/versions", "GET", versions), (P + "/versions", "POST", snapshot),
         (P + "/restore", "POST", restore),
         (P + "/export", "GET", export),

@@ -4,6 +4,17 @@ All notable changes to Orcastrator. The version lives in `orca/__init__.py` (`py
 prints it, and the sidebar shows it under the Orcastrator name). Versions follow [Semantic Versioning](https://semver.org): a new feature raises
 the middle number, a fix raises the last one.
 
+## 0.4.0: Changes through Git
+
+- Link a project to a GitHub repository. **Propose change** commits the Terraform, the diagram and the workflow on a
+  new branch (in a separate worktree) and opens a pull request through Loom's GitHub login.
+- Generated GitHub Actions workflow: format and validate without AWS access; plan with a read-only role for pull
+  requests from the repo (never forks); apply after merge with a separate role in the `production` environment.
+  AWS access is GitHub OIDC only. The Delivery tab gives the Terraform for the OIDC provider and both roles.
+- Plans are redacted (no sensitive values), fingerprinted and posted on the pull request. Before applying, the
+  workflow plans again and stops if the plan differs from the reviewed one.
+- The Delivery tab shows the project's pull requests, their checks and plans, and links each commit to its deployment.
+
 ## 0.3.0: Shared state in S3
 
 - New **Delivery** tab on every AWS project (`/aws/<project>/dlv`).

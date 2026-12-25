@@ -8,6 +8,9 @@
 .dv-seg button{border:0;background:none;padding:6px 12px;border-radius:8px;color:var(--dim);box-shadow:none}
 .dv-seg button.on{background:var(--ha,#8b6cff);color:#fff}
 .dv-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;margin-bottom:8px}
+.dv-form textarea{font:inherit;width:100%;resize:vertical}
+.dv-card a{color:var(--ha,var(--sonar))}
+.dv-card td small a{color:var(--dim)}
 .dv-f{display:flex;flex-direction:column;gap:4px;font-size:12.5px}
 .dv-f>span{color:var(--text);font-weight:500}
 .dv-f small{color:var(--dim);font-size:11.5px;line-height:1.4}

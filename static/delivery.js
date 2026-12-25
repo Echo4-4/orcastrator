@@ -118,3 +118,78 @@ DLV.cards.push({ id: "state", title: "Where the state is kept", draw: async body
   body.replaceChildren(...kids);
   drawMode();
 } });
+
+/* ---- Changes through Git: link a repo, propose a change, see checks, plans and deployments ---- */
+const dvState = (s, c) => {
+  const k = s === "completed" ? (c === "success" ? "ok" : c === "skipped" || c === "neutral" ? "" : "bad") : s === "success" ? "ok" : s === "failure" ? "bad" : s === "none" ? "" : "wn";
+  return el("span", { class: "st " + k }, s === "completed" ? (c || "done") : s || "–");
+};
+const dvLink = (href, text) => href ? el("a", { href, target: "_blank", rel: "noopener noreferrer" }, text) : text;
+DLV.cards.push({ id: "git", title: "Changes through Git", draw: async body => {
+  const d = await api("GET", `/project/${S.pid}/git`), cfg = d.config || {};
+  const kids = [el("p", { class: "mut" }, "Link this project to a GitHub repository. \u201cPropose change\u201d puts the Terraform and the diagram on a new branch and opens a pull request. The generated workflow checks and plans it, and applies it after merge, using GitHub OIDC, so no AWS keys are stored anywhere.")];
+  if (!d.login.connected)
+    kids.push(el("div", { class: "dv-msg warn" }, "Not logged in to GitHub. ", el("button", { type: "button", onclick: () => loomView() }, "Log in on the Loom page ›")));
+  else kids.push(el("div", { class: "dv-msg ok" }, `Logged in to GitHub as ${d.login.login}.`));
+  const repo = el("input", { value: cfg.repo || "", placeholder: "owner/infrastructure", spellcheck: "false" });
+  const clone = el("input", { value: cfg.clone || "", placeholder: "/home/you/code/infrastructure", spellcheck: "false" });
+  const base = el("input", { value: cfg.base || "main", spellcheck: "false" });
+  const dir = el("input", { value: cfg.dir || `infra/${S.pid}`, spellcheck: "false" });
+  const planR = el("input", { value: cfg.plan_role || "", placeholder: "arn:aws:iam::123456789012:role/orcastrator-…-plan", spellcheck: "false" });
+  const applyR = el("input", { value: cfg.apply_role || "", placeholder: "arn:aws:iam::123456789012:role/orcastrator-…-apply", spellcheck: "false" });
+  kids.push(el("div", { class: "dv-form" },
+    dvField("Repository", repo, "On GitHub, such as acme/infrastructure."),
+    dvField("Local clone", clone, "A folder on this computer with a clone of it. Clone it from the Loom page if you don't have one. Your checkout is never changed: Orcastrator works in a separate git worktree."),
+    dvField("Base branch", base), dvField("Folder in the repo", dir, "Where this project's main.tf and diagram go."),
+    dvField("Plan role (read-only)", planR, "Used for pull requests from this repository. Never for forks."),
+    dvField("Apply role", applyR, "Used only after merge, in the protected production environment.")),
+    el("div", { class: "dv-row" }, el("button", { class: "primary", type: "button", onclick: async () => {
+      try {
+        const r = await api("POST", `/project/${S.pid}/git`, { git: { repo: repo.value, clone: clone.value, base: base.value, dir: dir.value, plan_role: planR.value, apply_role: applyR.value } });
+        S.g.settings = r.settings; toast("Git settings saved."); dvRedraw("git");
+      } catch (e) { fail(e); } } }, "Save")));
+  if (cfg.repo) {
+    if (!d.clone_ok) kids.push(dvMsg("⚠ " + d.clone_note, "warn"));
+    if (!d.remote_state) kids.push(dvMsg("Plan and apply in the workflow need shared state: switch the project to S3 in \u201cWhere the state is kept\u201d. Until then the workflow only checks the format and validates.", "warn"));
+    kids.push(el("h4", {}, "Set up AWS once"),
+      el("ol", { class: "dv-steps" },
+        el("li", {}, "Create GitHub's OIDC provider and the two roles with this Terraform (with an admin profile, by hand). The plan role is read-only and trusted only for this repository's pull requests; the apply role only for its protected environment."),
+        el("li", {}, "Paste the two role ARNs above and save."),
+        el("li", {}, "In the repository's settings, under Environments, protect \u201cproduction\u201d: required reviewers, and deployments only from the base branch.")),
+      dvDetails("AWS roles (Terraform)", dvCode(d.roles_tf, "orcastrator-github-oidc.tf"),
+        el("button", { type: "button", onclick: () => dvDownload(`/project/${S.pid}/git/roles.tf`, "orcastrator-github-oidc.tf").catch(fail) }, "Download")),
+      dvDetails("The workflow (" + d.workflow_path + ")", dvCode(d.workflow, d.workflow_path)));
+    const title = el("input", { placeholder: "What this change does (optional)", maxlength: "120" });
+    const note = el("textarea", { rows: "2", placeholder: "Notes for the reviewers (optional)" });
+    const out = el("div", {});
+    kids.push(el("h4", {}, "Propose change"), el("div", { class: "dv-form" }, dvField("Title", title), dvField("Notes", note)),
+      el("div", { class: "dv-row" }, el("button", { class: "primary", type: "button", disabled: !d.login.connected || !d.clone_ok, onclick: async e => {
+        e.target.disabled = true; out.replaceChildren(dvMsg("Creating the branch, committing and opening the pull request…"));
+        try {
+          if (typeof save === "function") await save();
+          const r = await api("POST", `/project/${S.pid}/git/propose`, { title: title.value, body: note.value });
+          out.replaceChildren(el("div", { class: "dv-msg ok" }, "Pull request opened: ", dvLink(r.proposal.url, "#" + r.proposal.number + " " + r.proposal.title)));
+          setTimeout(() => dvRedraw("git"), 2500);
+        } catch (x) { out.replaceChildren(dvErr(x)); } finally { e.target.disabled = false; } } }, "Propose change")), out);
+    const live = el("div", {}, el("div", { class: "mut" }, d.login.connected ? "Loading pull requests and deployments…" : "Log in to see pull requests and deployments."));
+    kids.push(el("h4", {}, "Pull requests, checks and plans"), live);
+    if (d.login.connected) api("GET", `/project/${S.pid}/git?live=1`).then(r => {
+      if (r.status_error) return live.replaceChildren(dvErr(new Error(r.status_error)));
+      const st = r.status || { pulls: [], deployments: [] };
+      const prs = st.pulls.length ? el("table", { class: "t" }, el("tr", {}, el("th", {}, "Pull request"), el("th", {}, "State"), el("th", {}, "Checks"), el("th", {}, "Plan"), el("th", {}, "Deployment")),
+        ...st.pulls.map(p => el("tr", {},
+          el("td", {}, dvLink(p.url, "#" + p.number + " " + p.title)),
+          el("td", {}, el("span", { class: "st " + (p.merged ? "ok" : p.state === "open" ? "wn" : "") }, p.merged ? "merged" : p.state)),
+          el("td", {}, p.checks ? dvState(p.checks.state) : "–", " ", ...(p.checks?.runs || []).slice(0, 4).map(c => el("small", { class: "mut", style: "display:block" }, dvLink(c.url, c.name + ": " + (c.conclusion || c.status))))),
+          el("td", {}, p.plan ? el("span", {}, dvLink(p.plan.url, `+${p.plan.counts.add} ~${p.plan.counts.change} −${p.plan.counts.destroy}`), p.plan.policy?.blocked ? el("span", { class: "st bad", style: "margin-left:6px" }, p.plan.policy.blocked + " blocked") : "") : el("span", { class: "mut" }, "not posted yet")),
+          el("td", {}, p.deployment ? el("span", {}, dvState(p.deployment.status, p.deployment.conclusion), " ", dvLink(p.deployment.url, "run ›")) : "–"))))
+        : el("div", { class: "mut" }, "No pull requests from Orcastrator for this project yet.");
+      const deps = st.deployments.length ? el("table", { class: "t" }, el("tr", {}, el("th", {}, "Commit"), el("th", {}, "Message"), el("th", {}, "Deployment"), el("th", {}, "When")),
+        ...st.deployments.map(x => el("tr", {}, el("td", { class: "mono" }, dvLink(`https://github.com/${cfg.repo}/commit/${x.sha}`, x.sha.slice(0, 7))), el("td", {}, x.message),
+          el("td", {}, dvState(x.status, x.conclusion), " ", dvLink(x.url, "run ›")), el("td", { class: "mut" }, (x.at || "").replace("T", " ").slice(0, 16)))))
+        : el("div", { class: "mut" }, "No deployments yet. They appear here after a pull request is merged.");
+      live.replaceChildren(prs, el("h4", {}, "Deployments of " + cfg.base), deps);
+    }).catch(e => live.replaceChildren(dvErr(e)));
+  }
+  body.replaceChildren(...kids);
+} });
