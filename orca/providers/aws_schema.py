@@ -49,6 +49,7 @@ MANAGED_POLICIES = {
     "AmazonS3ReadOnlyAccess": "arn:aws:iam::aws:policy/AmazonS3ReadOnlyAccess",
     "AmazonS3FullAccess": "arn:aws:iam::aws:policy/AmazonS3FullAccess",
     "AmazonSQSFullAccess": "arn:aws:iam::aws:policy/AmazonSQSFullAccess",
+    "AmazonEC2ContainerRegistryReadOnly": "arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly",
 }
 SERVICE_PRINCIPALS = ["ec2.amazonaws.com", "lambda.amazonaws.com", "ecs-tasks.amazonaws.com", "ssm.amazonaws.com"]
 

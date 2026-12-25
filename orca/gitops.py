@@ -318,7 +318,11 @@ def files_for(g, analysis, cfg, envs=None):
     pid, d = g["project"]["id"], cfg["dir"]
     diagram = json.loads(json.dumps(g))
     diagram["settings"].pop("git", None)                   # local paths stay on this computer
-    return {
+    extra = {}
+    if g["settings"].get("service"):                       # made with "New web service": the app side too
+        from . import golden
+        extra = golden.app_files(g["settings"]["service"], cfg.get("apply_role", ""), g["settings"].get("region", "us-east-1"))
+    return {**extra,
         f"{d}/main.tf": analysis["hcl"],
         f"{d}/{pid}.orca.json": json.dumps(diagram, indent=1) + "\n",
         f"{d}/.orcastrator.json": json.dumps(project_meta(g, cfg, analysis), indent=1) + "\n",
@@ -425,8 +429,11 @@ resource "aws_iam_role_policy" "apply_state" {{
     Version = "2012-10-17"
     Statement = [
       {{ Effect = "Allow", Action = "s3:ListBucket", Resource = "arn:aws:s3:::{bucket}" }},
-      {{ Effect = "Allow", Action = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
-         Resource = ["arn:aws:s3:::{bucket}/{key}", "arn:aws:s3:::{bucket}/{key}.tflock"] }}
+      {{
+        Effect   = "Allow"
+        Action   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+        Resource = ["arn:aws:s3:::{bucket}/{key}", "arn:aws:s3:::{bucket}/{key}.tflock"]
+      }}
     ]
   }})
 }}

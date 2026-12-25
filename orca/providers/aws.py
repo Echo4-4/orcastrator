@@ -50,6 +50,18 @@ def wrap(head, lines):
     return [head + " {"] + indent(lines) + ["}"]
 
 
+def verbatim_lines(text):
+    """Lines of an attribute or block kept verbatim, re-indented so `wrap` puts them at the resource's body level.
+    The parser keeps the source's indentation on every line after the first; the closing line shows how deep it was."""
+    lines = str(text).rstrip().splitlines()
+    if len(lines) < 2:
+        return lines
+    last = lines[-1]
+    depth = len(last) - len(last.lstrip()) if last.strip() in ("}", "]", ")", "})", "EOT", "EOF") or last.strip().isupper() else \
+        min((len(l) - len(l.lstrip()) for l in lines[1:] if l.strip()), default=0)
+    return [lines[0]] + [l[depth:] if l[:depth].strip() == "" else l.lstrip() for l in lines[1:]]
+
+
 def det_id(tf, name):
     return "n_" + hashlib.sha1(f"{tf}.{name}".encode()).hexdigest()[:8]
 
@@ -178,6 +190,13 @@ def gen_node(node, ctx):
                 w.comp(a["type"], f"{node['name']}_{s['name']}", lines)
 
     HOOKS.get(tf, lambda *a: None)(node, ctx, w, xk, xb)
+
+    # Settings Orcastrator has no field for (read from imported code, or added by a template) are written back verbatim.
+    for e in extra:
+        if e.get("kind") == "attr":
+            w.attr_lines(verbatim_lines(e["text"]))
+        elif e.get("kind") == "block":
+            w.blocks.append(verbatim_lines(e["text"]))
 
     if spec.get("tags") and "tags" not in xk:
         tags = dict(attrs.get("tags") or {})

@@ -171,6 +171,35 @@ Run dialog once the container is up), it shows the full link, e.g. `http://local
 Random host ports are resolved after start. For remote Docker hosts the link uses that host's address.
 Ports that are not published to the host (no `-p`) have no link, because nothing is reachable there.
 
+## New web service (golden path)
+
+On the AWS projects page, **New web service** asks four things: a name, a GitHub repository (optional), a size
+(small, medium, large) and whether it needs a Postgres database. Then it shows everything it will make, before
+anything is saved:
+
+- **Every resource**, with why it is there: a VPC over two zones, a load balancer, the server(s) running Docker, a
+  target group that checks `/healthz`, an ECR registry (scan on push, immutable tags, last 30 images kept), a
+  CloudWatch log group (30 days), an SNS topic and alarms (server errors, unhealthy servers, CPU, and database CPU
+  and storage), and optionally the database.
+- **Every file**: `main.tf`, and the app side under `apps/<name>/` (a Dockerfile with a health check and a non-root
+  user, a small starter app that answers `/healthz`, a README) plus `.github/workflows/<name>-app.yml`, which builds
+  the image, pushes it to ECR, waits for the scan, deploys it to the servers with SSM (no SSH) and checks the health
+  endpoint. It uses GitHub OIDC with the project's apply role and the protected `production` environment.
+- **The main cost items** per month, from AWS list prices for us-east-1 (an estimate, before free tier, taxes and data
+  transfer).
+
+Safe defaults: only the load balancer can reach the servers, no SSH (Session Manager), IMDSv2, encrypted disks, the
+database private and encrypted with its password managed by AWS (never in the code), 7-day backups, deletion
+protection and a final snapshot. Two choices are explained on the preview: the servers sit in public subnets without
+a NAT gateway (saves about $33 a month; they still accept traffic only from the load balancer), and the listener is
+plain HTTP until you add a certificate (the policy warns).
+
+**Create the project** saves exactly what was previewed (the server checks the preview's hash) and links the
+repository. Nothing is created in AWS: review it, then Plan and Apply, or Propose change, which commits the app files
+with the infrastructure.
+
+Code: orca/golden.py, static/golden.js.
+
 ## Delivery tab
 
 Each AWS project has a **Delivery** tab (`/aws/<project>/dlv`): where its Terraform state is kept, and (in later

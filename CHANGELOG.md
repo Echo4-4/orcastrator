@@ -4,6 +4,18 @@ All notable changes to Orcastrator. The version lives in `orca/__init__.py` (`py
 prints it, and the sidebar shows it under the Orcastrator name). Versions follow [Semantic Versioning](https://semver.org): a new feature raises
 the middle number, a fix raises the last one.
 
+## 0.6.0: New web service
+
+- **New web service** on the AWS projects page: name, repo, size, database. Shows every resource, every file and the
+  main monthly costs before anything is saved, then creates the project exactly as previewed.
+- Infrastructure with safe defaults (load balancer, Docker servers without SSH, health check, ECR, logs, alarms,
+  optional private encrypted Postgres with an AWS-managed password), plus a Dockerfile, a starter app and a
+  build-and-deploy workflow (OIDC, SSM, health check). Propose change commits the app files too.
+- Fix: settings Orcastrator has no field for (read from imported Terraform) were dropped from the generated code;
+  they are now written back verbatim.
+- Fix: `=` alignment around heredocs (such as the Install Docker user data) now matches `terraform fmt`, so the
+  workflow's format check passes. The state bucket and OIDC role files are fmt-clean too.
+
 ## 0.5.0: Policies
 
 - Every warning can be off, warn or block per project. Blocked by default: SSH/RDP open to the internet, public

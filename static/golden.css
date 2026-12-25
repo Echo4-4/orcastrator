@@ -1,0 +1,25 @@
+/* "New web service" (golden path): uses the theme variables, so it follows the light and dark themes. */
+.gp-card .gp-head{display:flex;align-items:center;gap:16px;justify-content:space-between}
+.gp-card .gp-head b{font-size:15px}
+#dlg .box.gp-box{width:min(880px,94vw)}
+.gp-form{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}
+.gp-form input,.gp-box .f input{width:100%}
+.gp-sizes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.gp-size{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;padding:10px;border:1px solid var(--edge2);border-radius:8px;background:var(--raise);color:var(--text);cursor:pointer;font:inherit}
+.gp-size span{font-size:12px;color:var(--dim)}
+.gp-size small{font-size:11px;color:var(--dim);font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.gp-size.on{border-color:var(--ha,#FF9900);box-shadow:0 0 0 1px var(--ha,#FF9900) inset}
+.gp-size:focus-visible{outline:2px solid var(--ha,#FF9900);outline-offset:2px}
+.gp-check{display:flex;align-items:center;gap:8px;margin-top:10px;cursor:pointer}
+.gp-out h4{margin:16px 0 6px}
+.gp-scroll{max-height:260px;overflow:auto;border:1px solid var(--edge);border-radius:8px}
+.gp-scroll .t{margin:0}
+.gp-cost td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.gp-cost tr.tot td{font-weight:600;border-top:1px solid var(--edge2)}
+.gp-note{font-size:12px}
+.gp-files details{border:1px solid var(--edge);border-radius:8px;margin-bottom:6px;background:var(--raise)}
+.gp-files summary{cursor:pointer;padding:6px 10px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
+.gp-files pre{margin:0;padding:10px;max-height:320px;overflow:auto;font-size:11.5px;border-top:1px solid var(--edge);font-variant-ligatures:none;white-space:pre}
+.gp-notes{margin:0;padding-left:18px}
+.gp-notes li{margin:3px 0}
+@media(max-width:700px){.gp-form,.gp-sizes{grid-template-columns:1fr}}

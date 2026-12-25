@@ -236,14 +236,14 @@ resource "aws_s3_bucket" "state" {{
   bucket = "{cfg["bucket"]}"
 
   lifecycle {{
-    prevent_destroy = true   # the state of every project lives here
+    prevent_destroy = true # the state of every project lives here
   }}
 }}
 
 resource "aws_s3_bucket_versioning" "state" {{
   bucket = aws_s3_bucket.state.id
   versioning_configuration {{
-    status = "Enabled"       # every write keeps the previous version, so a bad state can be rolled back
+    status = "Enabled" # every write keeps the previous version, so a bad state can be rolled back
   }}
 }}
 
@@ -295,7 +295,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "state" {{
     status = "Enabled"
     filter {{}}
     noncurrent_version_expiration {{
-      noncurrent_days = 90   # keep old versions for 90 days
+      noncurrent_days = 90 # keep old versions for 90 days
     }}
   }}
 }}

@@ -13,7 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, gitops, loom, offline, policy, providers, remote_state, requirements
+from . import __version__, gitops, golden, loom, offline, policy, providers, remote_state, requirements
 from .clone import duplicate
 from .model import Store, empty_graph, slug
 from .panel import Panel
@@ -500,6 +500,33 @@ def make_handler(app):
         (app.store.dir(pid) / "scan.json").write_text(json.dumps(dict(res, time=int(time.time()), hash=a["hash"])))
         h.send_json(res)
 
+    def golden_info(h, q, b):
+        h.send_json({"sizes": golden.SIZES, "health_path": golden.HEALTH_PATH, "port": golden.APP_PORT})
+
+    def golden_preview(h, q, b):
+        region = str(b.get("region") or "us-east-1")
+        if region not in remote_state.REGIONS:
+            raise ValueError("Unknown region.")
+        p = golden.preview(b, app.analyze, region)
+        p.pop("graph")
+        h.send_json(p)
+
+    def golden_create(h, q, b):
+        """Save the project exactly as previewed. Nothing is applied to AWS."""
+        region = str(b.get("region") or "us-east-1")
+        if region not in remote_state.REGIONS:
+            raise ValueError("Unknown region.")
+        p = golden.preview(b, app.analyze, region)
+        if b.get("confirm") != p["analysis"]["hash"]:
+            raise RuntimeError("The plan changed since the preview. Preview it again, then create.")
+        g = app.store.create(p["service"]["name"], p["graph"])
+        if p["service"]["repo"]:
+            g["settings"]["git"] = gitops.normalize({"repo": p["service"]["repo"]}, g["project"]["id"])
+        a = app.analyze(g)
+        g["gen_hash"] = a["hash"]
+        app.store.save(g)
+        h.send_json({"project": g["project"], "analysis": {"errors": a["errors"], "warnings": a["warnings"]}})
+
     def offline_status(h, q, b, pid):
         g = app.store.load(pid)
         hcl = app.analyze(g)["hcl"]
@@ -659,6 +686,8 @@ def make_handler(app):
         (P + "/state/migrate", "POST", state_migrate), (P + "/state/backup", "POST", state_backup),
         (P + "/state/bucket.tf", "GET", state_bucket_tf),
         (P + "/git", "GET", git_get), (P + "/git", "POST", git_set), (P + "/git/propose", "POST", git_propose),
+        (r"/api/golden", "GET", golden_info), (r"/api/golden/preview", "POST", golden_preview),
+        (r"/api/golden/create", "POST", golden_create),
         (P + "/policy", "GET", policy_get), (P + "/policy", "POST", policy_set),
         (P + "/policy/override", "POST", policy_override), (P + r"/policy/override/(ov[0-9a-f]{1,20})/revoke", "POST", policy_revoke),
         (P + "/policy/scan", "POST", policy_scan),

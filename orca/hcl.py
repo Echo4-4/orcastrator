@@ -328,27 +328,44 @@ def literal(v):
 
 
 def align(lines):
-    """Align '=' across consecutive single-line `key = value` lines (like terraform fmt)."""
+    """Align '=' across consecutive single-line `key = value` lines (like terraform fmt). A heredoc value (<<EOT) stays in
+    the group, and the group goes on after the heredoc's closing marker, as terraform fmt does."""
     out, i = [], 0
     pat = re.compile(r"^(\s*)([A-Za-z_][A-Za-z0-9_\-]*)\s=\s(.*)$")
+    heredoc = re.compile(r"<<-?([A-Za-z_][A-Za-z0-9_]*)\s*$")
     while i < len(lines):
         m = pat.match(lines[i])
-        if not m or lines[i].rstrip().endswith(("{", "[", "(", "<<EOT", "<<-EOT")):
+        if not m or lines[i].rstrip().endswith(("{", "[", "(")):
             out.append(lines[i])
             i += 1
             continue
         j = i
-        group = []
+        group = []                       # (match, lines of a heredoc body including its closing marker)
         while j < len(lines):
             mm = pat.match(lines[j])
-            if not mm or lines[j].rstrip().endswith(("{", "[", "(")) or "<<" in lines[j]:
+            if not mm or lines[j].rstrip().endswith(("{", "[", "(")):
                 break
-            if group and mm.group(1) != group[0].group(1):
+            if group and mm.group(1) != group[0][0].group(1):
                 break
-            group.append(mm)
+            body = []
+            hd = heredoc.search(mm.group(3))
+            if hd:
+                k = j + 1
+                while k < len(lines) and lines[k].strip() != hd.group(1):
+                    k += 1
+                if k >= len(lines):      # no closing marker: leave the rest as it is
+                    break
+                body = lines[j + 1:k + 1]
+                j = k
+            group.append((mm, body))
             j += 1
-        width = max(len(g.group(2)) for g in group)
-        for g in group:
+        if not group:
+            out.append(lines[i])
+            i += 1
+            continue
+        width = max(len(g.group(2)) for g, _ in group)
+        for g, body in group:
             out.append(f"{g.group(1)}{g.group(2).ljust(width)} = {g.group(3)}")
+            out.extend(body)
         i = j
     return out
