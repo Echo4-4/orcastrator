@@ -7,12 +7,13 @@ import mimetypes
 import os
 import re
 import secrets
+import time
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, gitops, loom, offline, providers, remote_state, requirements
+from . import __version__, gitops, loom, offline, policy, providers, remote_state, requirements
 from .clone import duplicate
 from .model import Store, empty_graph, slug
 from .panel import Panel
@@ -54,6 +55,7 @@ class App:
                 remote_state.normalize(be, graph["project"]["id"], graph["settings"].get("region"))
             except ValueError as e:
                 issues.append({"node": None, "sev": "error", "code": "backend_invalid", "msg": f"Remote state settings: {e}"})
+        issues = policy.apply(issues, (graph.get("settings") or {}).get("policy"))
         gen["issues"] = issues
         gen["errors"] = sum(1 for i in issues if i["sev"] == "error")
         gen["warnings"] = sum(1 for i in issues if i["sev"] == "warn")
@@ -63,6 +65,14 @@ class App:
         g = empty_graph(graph.get("project", {}).get("name", pid), pid, (graph.get("settings") or {}).get("provider", "aws"))
         g["project"] = {"id": pid, "name": str(graph.get("project", {}).get("name", pid))[:80]}
         g["settings"].update({k: v for k, v in (graph.get("settings") or {}).items() if isinstance(k, str)})
+        # The policy is changed only through its own routes (checked and logged), never by saving the diagram.
+        g["settings"].pop("policy", None)
+        try:
+            stored = self.store.load(pid)["settings"].get("policy")
+        except (KeyError, OSError, ValueError):
+            stored = None
+        if stored:
+            g["settings"]["policy"] = stored
         for n in graph.get("nodes", []):
             n.setdefault("attrs", {})
             n.setdefault("extra", [])
@@ -412,6 +422,84 @@ def make_handler(app):
         g = app.store.load(pid)
         h.send_file(gitops.workflow_name(pid), gitops.workflow(g, git_cfg(g)).encode(), "text/plain")
 
+    def who():
+        """Who made a policy change. Local mode: the GitHub login if there is one, else the computer's user."""
+        st = loom.core.GH_LOGIN.status()
+        if st.get("connected") and st.get("login"):
+            return st["login"]
+        try:
+            import getpass
+            return getpass.getuser()
+        except Exception:  # noqa: BLE001
+            return "local user"
+
+    def policy_view(g):
+        pid, pol = g["project"]["id"], g["settings"].get("policy") or {}
+        a = app.analyze(g)
+        plan = app.runner.plan_state(pid).get("plan") or {}
+        return {"rules": [{"code": k, "title": t, "group": grp, "default": policy.DEFAULTS.get(k, "warn")} for k, (t, grp) in policy.RULES.items()],
+                "levels": policy.levels(pol), "scanners": policy.scanner_levels(pol), "scanners_installed": policy.scanner_info(),
+                "overrides": policy.overrides(pol), "log": policy.read_log(app.store.dir(pid) / "policy-log.jsonl", 100),
+                "findings": [i for i in a["issues"] if i.get("policy")], "errors": a["errors"],
+                "plan_policy": plan.get("policy"), "nodes": {n["id"]: (n.get("attrs") or {}).get("name") or n["id"] for n in g["nodes"]}}
+
+    def policy_get(h, q, b, pid):
+        h.send_json(policy_view(app.store.load(pid)))
+
+    def policy_set(h, q, b, pid):
+        g = app.store.load(pid)
+        lv, sc = policy.normalize_levels(b)
+        pol = dict(g["settings"].get("policy") or {})
+        before = (policy.levels(pol), policy.scanner_levels(pol))
+        pol["levels"], pol["scanners"] = lv, sc
+        after = (policy.levels(pol), policy.scanner_levels(pol))
+        changed = {k: [before[0][k], v] for k, v in after[0].items() if before[0][k] != v}
+        changed.update({k: [before[1][k], v] for k, v in after[1].items() if before[1][k] != v})
+        if changed:
+            weaker = [k for k, (old, new) in changed.items() if policy.LEVELS.index(new) < policy.LEVELS.index(old)]
+            reason = " ".join(str(b.get("reason") or "").split())
+            if weaker and len(reason) < policy.REASON_MIN:
+                raise ValueError(f"Lowering {', '.join(weaker)} needs a written reason (at least {policy.REASON_MIN} characters). It is recorded.")
+            g["settings"]["policy"] = pol
+            app.store.save(g)
+            policy.log(app.store.dir(pid) / "policy-log.jsonl", {"event": "levels", "by": who(), "changes": changed, "reason": reason})
+        h.send_json(policy_view(g))
+
+    def policy_override(h, q, b, pid):
+        g = app.store.load(pid)
+        ov = policy.new_override(b, who())
+        pol = dict(g["settings"].get("policy") or {})
+        pol["overrides"] = [o for o in policy.overrides(pol) if not (o["rule"] == ov["rule"] and o["target"] == ov["target"])] + [ov]
+        g["settings"]["policy"] = pol
+        app.store.save(g)
+        policy.log(app.store.dir(pid) / "policy-log.jsonl", dict(ov, event="override"))
+        h.send_json(policy_view(g))
+
+    def policy_revoke(h, q, b, pid, oid):
+        g = app.store.load(pid)
+        pol = dict(g["settings"].get("policy") or {})
+        old = [o for o in policy.overrides(pol) if o["id"] == oid]
+        if not old:
+            raise KeyError(oid)
+        pol["overrides"] = [o for o in policy.overrides(pol) if o["id"] != oid]
+        g["settings"]["policy"] = pol
+        app.store.save(g)
+        policy.log(app.store.dir(pid) / "policy-log.jsonl", {"event": "revoke", "by": who(), "id": oid, "rule": old[0]["rule"],
+                                                              "target": old[0]["target"]})
+        h.send_json(policy_view(g))
+
+    def policy_scan(h, q, b, pid):
+        g = app.store.load(pid)
+        a = app.analyze(g)
+        import tempfile
+        with tempfile.TemporaryDirectory(prefix="orca-scan-") as t:
+            (Path(t) / "main.tf").write_text(a["hcl"])
+            res = policy.run_scanners(t, g["settings"].get("policy"))
+        for f in res["findings"]:
+            f["file"] = "main.tf" if f.get("file") else None            # never show the temporary path
+        (app.store.dir(pid) / "scan.json").write_text(json.dumps(dict(res, time=int(time.time()), hash=a["hash"])))
+        h.send_json(res)
+
     def offline_status(h, q, b, pid):
         g = app.store.load(pid)
         hcl = app.analyze(g)["hcl"]
@@ -571,6 +659,9 @@ def make_handler(app):
         (P + "/state/migrate", "POST", state_migrate), (P + "/state/backup", "POST", state_backup),
         (P + "/state/bucket.tf", "GET", state_bucket_tf),
         (P + "/git", "GET", git_get), (P + "/git", "POST", git_set), (P + "/git/propose", "POST", git_propose),
+        (P + "/policy", "GET", policy_get), (P + "/policy", "POST", policy_set),
+        (P + "/policy/override", "POST", policy_override), (P + r"/policy/override/(ov[0-9a-f]{1,20})/revoke", "POST", policy_revoke),
+        (P + "/policy/scan", "POST", policy_scan),
         (P + "/git/roles.tf", "GET", git_roles_tf), (P + "/git/workflow.yml", "GET", git_workflow),
         (P + "/versions", "GET", versions), (P + "/versions", "POST", snapshot),
         (P + "/restore", "POST", restore),

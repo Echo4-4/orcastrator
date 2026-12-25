@@ -193,3 +193,67 @@ DLV.cards.push({ id: "git", title: "Changes through Git", draw: async body => {
   }
   body.replaceChildren(...kids);
 } });
+
+/* ---- Policy: each warning off / warn / block, scanners, overrides with reasons, history ---- */
+const dvReanalyze = () => api("GET", "/project/" + S.pid).then(r => { S.g.settings = r.graph.settings; S.an = r.analysis; }).catch(() => {});
+const dvWhen = t => t ? new Date(t * 1000).toLocaleString() : "";
+const dvLvl = (val, onchange, label) => el("select", { class: "dv-lvl lv-" + val, "aria-label": label, onchange: e => { e.target.className = "dv-lvl lv-" + e.target.value; onchange(e.target.value); } },
+  ...["off", "warn", "block"].map(v => el("option", { value: v, selected: v === val }, v)));
+DLV.cards.push({ id: "policy", title: "Policy", draw: async body => {
+  const d = await api("GET", `/project/${S.pid}/policy`);
+  const lv = { ...d.levels }, sc = { ...d.scanners };
+  const blocked = d.findings.filter(f => f.sev === "error"), nodeName = id => d.nodes[id] || id || "the project";
+  const kids = [el("p", { class: "mut" }, "Every warning can be off, warn or block. A blocked finding stops Plan, Apply and Propose change here, and fails the plan and apply jobs in the GitHub workflow. Overrides need a written reason; every change is recorded below.")];
+  kids.push(blocked.length ? el("div", { class: "dv-msg bad" }, `⛔ ${blocked.length} finding(s) blocked by this project's policy.`) : dvMsg("✓ Nothing is blocked by the policy.", "ok"));
+  if (d.findings.length) kids.push(el("table", { class: "t" }, el("tr", {}, el("th", {}, "Finding"), el("th", {}, "Resource"), el("th", {}, "Level"), el("th", {}, "")),
+    ...d.findings.map(f => {
+      const cell = el("td", {});
+      if (f.sev === "error") {
+        const reason = el("input", { placeholder: "Why this is acceptable (recorded)", maxlength: "500", "aria-label": "Reason for the override" });
+        cell.append(el("details", { class: "dv-ov" }, el("summary", {}, "Allow…"), el("div", { class: "dv-row" }, reason,
+          el("button", { type: "button", onclick: async () => {
+            try { await api("POST", `/project/${S.pid}/policy/override`, { rule: f.code, target: f.node || "*", reason: reason.value }); toast("Override recorded."); dvRedraw("policy"); dvReanalyze(); }
+            catch (e) { fail(e); } } }, "Allow with this reason"))));
+      } else if (f.override) cell.append(el("small", { class: "mut" }, `allowed: ${f.override.reason} (${f.override.by})`));
+      return el("tr", {}, el("td", {}, f.msg.replace(/ (Blocked by the project's policy\.|Allowed by an override: .*)$/, "")), el("td", { class: "mono" }, nodeName(f.node)),
+        el("td", {}, el("span", { class: "st " + (f.sev === "error" ? "bad" : f.policy === "override" ? "ok" : "wn") }, f.sev === "error" ? "blocked" : f.policy === "override" ? "override" : "warn")), cell);
+    })));
+  if (d.plan_policy && (d.plan_policy.blocked.length || d.plan_policy.warned.length))
+    kids.push(el("h4", {}, "Last plan"), el("ul", { class: "dv-steps" },
+      ...d.plan_policy.blocked.map(f => el("li", {}, el("span", { class: "st bad" }, "blocked"), " ", el("code", {}, f.address), ": " + f.message)),
+      ...d.plan_policy.warned.map(f => el("li", {}, el("span", { class: "st wn" }, "warn"), " ", el("code", {}, f.address), ": " + f.message))));
+  const groups = {};
+  d.rules.forEach(r => (groups[r.group] = groups[r.group] || []).push(r));
+  const reason = el("input", { placeholder: "Needed when you lower a level (recorded)", maxlength: "500" });
+  kids.push(el("h4", {}, "Rules"), el("div", { class: "dv-rules" }, ...Object.entries(groups).map(([g, rs]) => el("div", { class: "dv-rgroup" }, el("div", { class: "dv-rgh" }, g),
+    ...rs.map(r => el("label", { class: "dv-rule" }, el("span", {}, r.title, r.default === "block" ? el("small", { class: "mut" }, " · blocks by default") : ""), dvLvl(lv[r.code], v => lv[r.code] = v, r.title)))))),
+    el("h4", {}, "Scanners"), el("div", { class: "dv-rules" }, el("div", { class: "dv-rgroup" },
+      ...Object.keys(sc).map(k => el("label", { class: "dv-rule" }, el("span", {}, k[0].toUpperCase() + k.slice(1), el("small", { class: "mut" }, d.scanners_installed[k] ? " · installed here" : " · not installed here")), dvLvl(sc[k], v => sc[k] = v, k))))),
+    el("p", { class: "mut" }, "Off until you turn them on. Set to warn or block, a scanner runs here when it is installed (Run scanners), and in the GitHub workflow, which installs it."),
+    el("div", { class: "dv-form" }, dvField("Reason", reason)),
+    el("div", { class: "dv-row" },
+      el("button", { class: "primary", type: "button", onclick: async () => {
+        try { await api("POST", `/project/${S.pid}/policy`, { levels: lv, scanners: sc, reason: reason.value }); toast("Policy saved."); dvRedraw("policy"); dvReanalyze(); }
+        catch (e) { fail(e); } } }, "Save policy"),
+      el("button", { type: "button", onclick: async e => {
+        const out = document.getElementById("dv-scan"); e.target.disabled = true; out.replaceChildren(dvMsg("Scanning…"));
+        try {
+          const r = await api("POST", `/project/${S.pid}/policy/scan`, {});
+          out.replaceChildren(dvMsg(r.notes.join(" ") || "No scanner is turned on.", r.blocked ? "bad" : ""), ...(r.findings.length ? [el("table", { class: "t" },
+            el("tr", {}, el("th", {}, "Scanner"), el("th", {}, "Check"), el("th", {}, "Resource"), el("th", {}, "Severity"), el("th", {}, "Level")),
+            ...r.findings.slice(0, 200).map(f => el("tr", {}, el("td", {}, f.scanner), el("td", {}, f.url ? dvLink(f.url, (f.id || "") + " " + (f.title || "")) : (f.id || "") + " " + (f.title || "")),
+              el("td", { class: "mono" }, f.address || ""), el("td", {}, f.severity || ""), el("td", {}, el("span", { class: "st " + (f.level === "block" ? "bad" : "wn") }, f.level)))))] : []));
+        } catch (x) { out.replaceChildren(dvErr(x)); } finally { e.target.disabled = false; } } }, "Run scanners")),
+    el("div", { id: "dv-scan" }));
+  if (d.overrides.length) kids.push(el("h4", {}, "Overrides in force"), el("table", { class: "t" }, el("tr", {}, el("th", {}, "Rule"), el("th", {}, "Resource"), el("th", {}, "Reason"), el("th", {}, "By"), el("th", {}, "")),
+    ...d.overrides.map(o => el("tr", {}, el("td", {}, o.rule), el("td", { class: "mono" }, nodeName(o.target === "*" ? "" : o.target)), el("td", {}, o.reason), el("td", { class: "mut" }, `${o.by} · ${dvWhen(o.time)}`),
+      el("td", {}, el("button", { type: "button", onclick: async () => {
+        if (!confirm("Revoke this override? The finding will block again.")) return;
+        try { await api("POST", `/project/${S.pid}/policy/override/${o.id}/revoke`, {}); dvRedraw("policy"); dvReanalyze(); } catch (e) { fail(e); } } }, "Revoke"))))));
+  kids.push(dvDetails(`History (${d.log.length})`, d.log.length ? el("table", { class: "t" }, el("tr", {}, el("th", {}, "When"), el("th", {}, "Who"), el("th", {}, "What")),
+    ...d.log.map(x => el("tr", {}, el("td", { class: "mut" }, dvWhen(x.time)), el("td", {}, x.by || ""),
+      el("td", {}, x.event === "levels" ? "Levels: " + Object.entries(x.changes).map(([k, [a, b]]) => `${k} ${a} → ${b}`).join(", ") + (x.reason ? `. Reason: ${x.reason}` : "")
+        : x.event === "override" ? `Override ${x.rule} on ${nodeName(x.target === "*" ? "" : x.target)}. Reason: ${x.reason}` : `Revoked override ${x.rule} on ${nodeName(x.target === "*" ? "" : x.target)}`))))
+    : el("div", { class: "mut" }, "No changes yet. The defaults are in force.")));
+  body.replaceChildren(...kids);
+} });

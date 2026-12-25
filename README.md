@@ -253,6 +253,28 @@ deployment run of each merged commit on the base branch.
 
 Code: orca/gitops.py, orca/ci/ci.py (copied into the repo as `.orcastrator/ci.py`), static/delivery.js.
 
+### Policy
+
+The **Policy** card on the Delivery tab sets every warning Orcastrator gives to **off**, **warn** or **block**, per
+project. By default these are blocked: SSH, RDP or all traffic open to the internet; publicly accessible databases;
+unencrypted database storage; unencrypted EBS volumes. Everything else warns.
+
+- **Enforced on the server.** A blocked finding is a blocking issue: Plan, Apply and Propose change refuse to run.
+  The policy is changed only through its own routes, so saving a diagram cannot change it.
+- **Also on the plan.** After every Plan, the same rules run on Terraform's plan itself, which also covers
+  resources written as raw HCL that the diagram cannot check. Apply refuses a plan with blocked findings.
+- **And in the workflow.** Propose change writes the policy to `<folder>/.orcastrator.json`. The plan job and the
+  apply job run `ci.py policy` on the plan and fail on any blocked finding, so a change made outside Orcastrator is
+  held to the same rules.
+- **Overrides need a reason.** "Allow…" on a blocked finding records an override with a written reason (10+
+  characters), who made it and when. Lowering a rule's level needs a reason too. Overrides can be revoked. Every
+  change is appended to `<project>/policy-log.jsonl`, which the app never rewrites, and shown under History.
+- **Checkov and Trivy** are optional and off until turned on. Set to warn or block, they run here when installed
+  (Run scanners) and in the workflow's check job, which installs them (Checkov with pip, Trivy as its pinned
+  container image). Warn never fails the job; block does.
+
+Code: orca/policy.py, the `policy` command in orca/ci/ci.py, static/delivery.js.
+
 ## Loom (Git & GitHub) inside Orcastrator
 
 The home page has a **Loom** card (and a sidebar entry). Unlike Orca, Loom is built in: there is no second server and

@@ -4,6 +4,15 @@ All notable changes to Orcastrator. The version lives in `orca/__init__.py` (`py
 prints it, and the sidebar shows it under the Orcastrator name). Versions follow [Semantic Versioning](https://semver.org): a new feature raises
 the middle number, a fix raises the last one.
 
+## 0.5.0: Policies
+
+- Every warning can be off, warn or block per project. Blocked by default: SSH/RDP open to the internet, public
+  databases, unencrypted database storage and EBS volumes.
+- Enforced on the server (Plan, Apply and Propose change refuse; saving a diagram cannot change the policy), on the
+  plan itself (covers raw HCL; Apply refuses a blocked plan) and in the GitHub workflow (plan and apply jobs).
+- Overrides and lowered levels need a written reason; all changes are appended to an append-only history.
+- Optional Checkov and Trivy, here when installed and in the workflow's check job.
+
 ## 0.4.0: Changes through Git
 
 - Link a project to a GitHub repository. **Propose change** commits the Terraform, the diagram and the workflow on a

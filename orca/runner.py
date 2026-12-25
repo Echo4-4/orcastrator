@@ -182,11 +182,19 @@ class Runner:
                 if rc == 2:
                     rc = 0
                 if rc == 0:
-                    self._save_plan(job, d, env, gen)
+                    self._save_plan(job, d, env, gen, (graph.get("settings") or {}).get("policy"))
             elif act == "apply":
                 plan = self.plan_state(pid).get("plan")
                 if not plan or plan.get("hash") != gen["hash"] or not (d / "tfplan").exists():
                     job.emit("The saved plan does not match the current diagram. Run Plan first, review it, then Apply.", "err")
+                    job.status = "failed"
+                    return
+                blocked = [f for f in (plan.get("policy") or {}).get("blocked", [])]
+                if blocked:
+                    for f in blocked:
+                        job.emit(f"Blocked by policy: {f['address']}: {f['message']} ({f['rule']})", "err")
+                    job.emit("Apply refused: the plan breaks the project's policy. Fix it, or record an override with a reason "
+                             "on the Delivery tab, then Plan again.", "err")
                     job.status = "failed"
                     return
                 rc = need_init() or self._exec(job, ["apply"] + common + ["tfplan"], d, env, am)[0]
@@ -362,7 +370,7 @@ class Runner:
                 job.emit("Hint: " + msg, "hint")
                 return
 
-    def _save_plan(self, job, d, env, gen):
+    def _save_plan(self, job, d, env, gen, pol=None):
         rc, out = self._exec(job, ["show", "-json", "-no-color", "tfplan"], d, env, gen["addr_map"], capture=True)
         if rc != 0:
             return
@@ -381,11 +389,19 @@ class Runner:
             if n:
                 cur = by_node.get(n, [])
                 by_node[n] = sorted(set(cur + acts))
-        (d / "plan.json").write_text(json.dumps({"hash": gen["hash"], "changes": changes, "nodes": by_node, "ts": int(time.time())}))
+        # The policy also runs on the plan itself, which sees resources written as raw HCL that the diagram cannot check.
+        from . import policy
+        verdict = policy.check_plan(data, pol)
+        (d / "plan.json").write_text(json.dumps({"hash": gen["hash"], "changes": changes, "nodes": by_node, "ts": int(time.time()),
+                                                 "policy": verdict}))
         c = sum(1 for a in changes.values() if a == ["create"])
         u = sum(1 for a in changes.values() if a == ["update"])
         x = sum(1 for a in changes.values() if "delete" in a)
         job.emit(f"Plan: {c} to add, {u} to change, {x} to destroy.", "info")
+        for f in verdict["blocked"]:
+            job.emit(f"Blocked by policy: {f['address']}: {f['message']} ({f['rule']}). Apply will refuse this plan.", "err")
+        for f in verdict["warned"]:
+            job.emit(f"Policy warning: {f['address']}: {f['message']} ({f['rule']})", "hint")
 
     def _save_state(self, job, d, env):
         rc, out = self._exec(job, ["state", "list"], d, env, {}, capture=True)

@@ -130,7 +130,7 @@ def workflow(g, cfg, envs=None):
          f"  AWS_REGION: {yq(region)}",
          "",
          "jobs:"]
-    L += _job_check(pid)
+    L += _job_check(pid, g)
     if can_plan:
         L += _job_plan(pid, plan_role)
     if can_apply:
@@ -166,7 +166,7 @@ def _steps_setup(role=None, session=""):
     return s
 
 
-def _job_check(pid):
+def _job_check(pid, g=None):
     return ["  check:",
             "    name: Format and validate (no AWS access)",
             "    runs-on: ubuntu-latest",
@@ -181,6 +181,7 @@ def _job_check(pid):
             "        run: |",
             "          terraform init -backend=false -no-color",
             "          terraform validate -no-color",
+            *(_scanner_steps(g) if g else []),
             ""]
 
 
@@ -199,6 +200,33 @@ def _plan_steps(pid, artifact, lock=True):
             "          rm -f plan.raw.json",
             f"          python3 \"$GITHUB_WORKSPACE/.orcastrator/ci.py\" summary plan.json {yq(pid)} . > plan.md",
             "          cat plan.md >> \"$GITHUB_STEP_SUMMARY\""]
+
+
+def _policy_step():
+    return ["      - name: Project policy (blocked findings fail this job)",
+            "        working-directory: ${{ env.ORCA_DIR }}",
+            "        run: python3 \"$GITHUB_WORKSPACE/.orcastrator/ci.py\" policy . plan.json"]
+
+
+CHECKOV_VERSION = "3.2.334"
+TRIVY_IMAGE = "aquasec/trivy:0.58.1"
+
+
+def _scanner_steps(g):
+    """Checkov / Trivy in the check job, at the project's level for each (off, warn, block). No AWS access."""
+    from . import policy
+    lv, s = policy.scanner_levels(g["settings"].get("policy")), []
+    if lv["checkov"] != "off":
+        s += ["      - name: Checkov" + (" (warnings only)" if lv["checkov"] == "warn" else ""),
+              "        working-directory: ${{ env.ORCA_DIR }}",
+              "        run: |",
+              f"          python3 -m pip install --quiet --user checkov=={CHECKOV_VERSION}",
+              "          ~/.local/bin/checkov -d . --framework terraform --quiet --compact" + (" --soft-fail" if lv["checkov"] == "warn" else "")]
+    if lv["trivy"] != "off":
+        s += ["      - name: Trivy" + (" (warnings only)" if lv["trivy"] == "warn" else ""),
+              "        working-directory: ${{ env.ORCA_DIR }}",
+              f"        run: docker run --rm -v \"$PWD:/src:ro\" {TRIVY_IMAGE} config --exit-code {1 if lv['trivy'] == 'block' else 0} /src"]
+    return s
 
 
 def _job_plan(pid, role):
@@ -230,6 +258,7 @@ def _job_plan(pid, role):
             "          GH_TOKEN: ${{ github.token }}",
             "          PR: ${{ github.event.pull_request.number }}",
             "        run: gh pr comment \"$PR\" --edit-last --body-file plan.md || gh pr comment \"$PR\" --body-file plan.md",
+            *_policy_step(),
             ""]
 
 
@@ -248,6 +277,7 @@ def _job_apply(pid, role, base, envs=None, env="production"):
             "      pull-requests: read",
             *_steps_setup(role, "apply"),
             *_plan_steps(pid, art, lock=True),
+            *_policy_step(),
             "      - name: Find the plan that was reviewed in the pull request",
             "        env:",
             "          GH_TOKEN: ${{ github.token }}",
@@ -269,11 +299,18 @@ def _ver():
     return __version__
 
 
-def project_meta(g, cfg):
-    """.orcastrator.json in the project folder: what the workflow's helper reads (policy, project id)."""
-    st = g["settings"]
-    return {"project": g["project"]["id"], "generated_by": f"Orcastrator {_ver()}",
-            "policy": {"levels": (st.get("policy") or {}).get("levels") or {}, "overrides": (st.get("policy") or {}).get("overrides") or []}}
+def project_meta(g, cfg, analysis=None):
+    """.orcastrator.json in the project folder: what the workflow's helper reads (project id, resolved policy).
+    Overrides made on a diagram node are given the Terraform addresses of that node, which is what a plan shows."""
+    from . import policy
+    pol = policy.resolved(g["settings"].get("policy"))
+    by_node = {}
+    for addr, node in ((analysis or {}).get("addr_map") or {}).items():
+        by_node.setdefault(node, []).append(addr)
+    for o in pol["overrides"]:
+        if o["target"] != "*":
+            o["addresses"] = sorted(by_node.get(o["target"], [])) or [o["target"]]
+    return {"project": g["project"]["id"], "generated_by": f"Orcastrator {_ver()}", "policy": pol}
 
 
 def files_for(g, analysis, cfg, envs=None):
@@ -284,7 +321,7 @@ def files_for(g, analysis, cfg, envs=None):
     return {
         f"{d}/main.tf": analysis["hcl"],
         f"{d}/{pid}.orca.json": json.dumps(diagram, indent=1) + "\n",
-        f"{d}/.orcastrator.json": json.dumps(project_meta(g, cfg), indent=1) + "\n",
+        f"{d}/.orcastrator.json": json.dumps(project_meta(g, cfg, analysis), indent=1) + "\n",
         f".github/workflows/{workflow_name(pid)}": workflow(g, cfg, envs),
         ".orcastrator/ci.py": CI_SOURCE.read_text(),
     }

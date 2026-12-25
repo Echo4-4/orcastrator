@@ -218,7 +218,8 @@ def check_policy(redacted, policy):
                 continue
             for why in fn(rc):
                 f = {"rule": code, "address": rc["address"], "message": why}
-                ov = next((o for o in policy["overrides"] if o.get("rule") == code and o.get("address") in (rc["address"], "*")), None)
+                ov = next((o for o in policy["overrides"] if o.get("rule") == code
+                           and (o.get("target") == "*" or rc["address"] in (o.get("addresses") or [o.get("target")]))), None)
                 if ov and lvl == "block":
                     out["overridden"].append(dict(f, reason=ov["reason"], by=ov.get("by", "")))
                 else:
