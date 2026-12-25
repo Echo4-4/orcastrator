@@ -120,7 +120,7 @@ class LoomApi(unittest.TestCase):
         self.assertEqual(self.call("file", {"path": str(self.repo), "file": "bin.dat"})[1]["kind"], "binary")
         self.assertEqual(self.call("file", {"path": str(self.repo), "file": "../other/x"})[0], 400)
         self.assertEqual(self.call("file", {"path": str(self.repo), "file": "/etc/passwd"})[0], 400)
-        self.assertEqual(self.call("file", {"path": str(self.repo), "file": "missing.txt"})[0], 400)
+        self.assertEqual(self.call("file", {"path": str(self.repo), "file": "missing.txt"})[0], 404)   # Loom: not found
         self.assertEqual(self.call("file", {"path": "", "file": "a.txt"})[0], 400)
 
     # ---- browse ----

@@ -124,7 +124,8 @@ Every page has its own address, so refresh, Back/Forward, bookmarks and shared l
     /servers                  EC2 servers
     /servers/<project>/<name> one server
     /orca                     Orca (Docker panel)
-    /loom/<tab>               Loom; tab is diff, graph, tree, reflog or compare
+    /loom/<tab>               Loom; tab is diff, graph, tree, reflog, compare, sync, pr, branches, rebase,
+                              conflicts, workspace, actions, issues, releases, history or stashes
     /requirements[/<tool>]    what this computer needs, with install commands (one tool highlighted)
 
 The server answers each of these with the same single page (PAGE in orca/server.py) and static/router.js shows the
@@ -142,7 +143,7 @@ When Loom opens it looks for Docker projects by itself and lists them under **Do
 
 Files nested in a git repo are grouped under that repo. Click a project to open it in Loom. A folder that isn't a git repo yet has a
 **track** button, which runs `git init` there and opens it; nothing is changed until you press it. Code: `docker_projects` in
-orca/loom.py, static/loom.js.
+orca/loom.py, static/loom/orca.js.
 
 ## Orca (Docker panel) inside Orcastrator
 
@@ -173,15 +174,63 @@ Ports that are not published to the host (no `-p`) have no link, because nothing
 ## Loom (Git & GitHub) inside Orcastrator
 
 The home page has a **Loom** card (and a sidebar entry). Unlike Orca, Loom is built in: there is no second server and
-nothing to install. It uses Orcastrator's own address and per-run token, and follows the Light / Dark switch.
+nothing to install. It uses Orcastrator's own address and per-run token, and follows Orcastrator's Light / Dark switch
+(Loom's own themes are not offered here). This is the full, current Loom:
 
-- Stage, commit, branch, fetch, pull, push, stash; diff, commit graph, file tree, reflog; read-only file viewer.
-- Compare two folders and merge them; map any GitHub repo (tree, graph, files) without cloning; push over HTTPS with a
-  token that is used for that one push only and never written to disk.
-- A **Browse** button beside every path box opens a folder picker. `Ctrl/Cmd+K` opens the command palette.
-- Backend: orca/loom.py (standard library only, routes under /api/loom/*). UI: static/loom.js, static/loom-ui.css
-  (Loom's own styles, kept in a shadow root so they cannot clash with Orcastrator's) and static/loom.css (theme bridge).
-- Tests: `python3 -m unittest discover -s tests -v`
+- Stage, commit, branch, fetch, pull, push, stash, amend, revert, cherry-pick; stage or discard single **hunks and lines**.
+- **Sync** (pull, then push, with a clear explanation when it can't), the **error doctor** (plain-language fixes for git
+  errors) and a **conflict resolver** (ours / theirs / both per conflict, then continue).
+- **Interactive rebase** (reorder, squash, reword, drop), **branch health and review** (stale, merged, ahead / behind),
+  and a **workspace** of several repos with their state at a glance. **Settings** (density, text size, animations, git).
+- **Login with GitHub**, then **pull requests and reviews**, **Actions** runs with logs, re-run, cancel and dispatch,
+  status **badges**, workflow **templates** and **deployment approvals**, **issues**, **tags and releases**.
+- A **secret scan** on every commit (it stops a commit that adds a key or password, with a masked preview),
+  **blame**, **file history**, **clone**, the **stash list**, and the commit graph, tree, reflog and folder compare.
+- Every tab has its own address (`/loom/actions`, `/loom/pr`...). Press `?` inside Loom for its own help.
+
+### Login with GitHub
+
+Loom's **Login with GitHub** uses GitHub's device flow: you copy a short code, approve it on github.com, and Orcastrator
+receives a token that only works for the repositories you choose. There is no client secret anywhere in Orcastrator.
+
+- Orcastrator signs in through Loom's GitHub App, so **GitHub's pages show the name "Loom by Echo404"**. The page says so
+  under the login button.
+- The login is Orcastrator's own: it is kept in the system keychain (macOS Keychain, Windows Credential Manager, Secret
+  Service / KWallet on Linux) under the name `orcastrator-github`, separate from the standalone Loom's (`loom`). The
+  keychain needs the optional `keyring` package (`pip install keyring`). Without it, the login is kept in memory only and
+  you log in again after a restart.
+- Tokens are never written to Loom's settings file, logs or API responses, and the page never sees them.
+- To use your own GitHub App (device flow enabled), set its client ID and slug before starting Orcastrator:
+
+      export ORCA_GITHUB_CLIENT_ID=Iv23li...      # default Iv23liKZ8eyQVXIi3l0g (Loom by Echo404)
+      export ORCA_GITHUB_APP_SLUG=your-app-slug   # default loom-by-echo404
+      python3 orcastrator.py
+
+Loom's settings are saved in Orcastrator's data folder (`loom-settings.json`, next to your projects).
+
+### How Loom is built in, and how to update it
+
+Loom's Git and GitHub logic lives in one standard-library file, `loom_core.py`, in the Loom project. Orcastrator keeps an
+unchanged copy of it and of Loom's page:
+
+| File | What it is |
+| --- | --- |
+| `orca/loom_core.py` | Loom's core, copied as is. Never edit it here. |
+| `orca/loom_core.json` | Which Loom it came from: core version, Loom commit and branch, SHA-256 of both copies. |
+| `orca/loom.py` | Thin layer: Orcastrator's GitHub App, keychain name and settings file, the Docker project finder, and the table of `/api/loom/*` routes. |
+| `static/loom/index.html` | Loom's page, copied as is plus three tags that load the files below. |
+| `static/loom/orca-pre.js` | Sends the page's API calls to `/api/loom/*` with Orcastrator's token. |
+| `static/loom/orca.js`, `orca.css` | Orcastrator's theme, address bar, status pill, Docker projects, login note and help. |
+| `static/loom.js`, `static/loom.css` | The Loom view in Orcastrator: hosts the page in a frame (which keeps the two pages' styles apart) and hands it the token, which never appears in an address. |
+
+To take a newer Loom:
+
+    python3 tools/update_loom_core.py ../loom --check   # is the copy current? (exit code 1 if not)
+    python3 tools/update_loom_core.py ../loom           # copy loom_core.py and index.html, update loom_core.json
+    python3 -m unittest discover -s tests -v
+
+A test checks that both copies still match their SHA-256 in `loom_core.json`, so a hand edit is caught. If Loom adds a
+route, add it to `ROUTES` in `orca/loom.py`.
 
 ## Tests and continuous integration
 

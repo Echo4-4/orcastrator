@@ -190,29 +190,30 @@ SHOTS['orca-stacks'] = dict(alt='The Orca stacks page', marks=[
 ])
 
 SHOTS['loom-start'] = dict(alt='Loom before a repository is open', marks=[
-    m('#path', 'Path or link: type a local folder, or paste a GitHub address such as https://github.com/owner/repo.', 'tl'),
-    m('button:has-text("Browse")', 'Browse: a folder picker, so you do not have to type the path.', 'tl'),
-    m('.btn:text-is("Open")', 'Open the repository.', 'tl'),
-    m('#helpb', 'Help: Loom\'s own quick reference (or press ?).', 'tl'),
-    m('#dkr', 'Docker projects: Loom lists folders with a Dockerfile or Compose file. ↻ scans again.', 'tl'),
+    m('loom|#path', 'Path or link: type a local folder, or paste a GitHub address such as https://github.com/owner/repo.', 'tl'),
+    m('loom|button:has-text("Browse")', 'Browse: a folder picker, so you do not have to type the path. Clone copies a repository from GitHub.', 'tl'),
+    m('loom|.btn:text-is("Open")', 'Open the repository.', 'tl'),
+    m('loom|#ghb', 'Login with GitHub: one login for pull requests, Actions, issues and releases. GitHub shows the app name "Loom by Echo404".', 'tl'),
+    m('loom|#helpb', 'Help: Loom\'s own quick reference (or press ?).', 'tl'),
+    m('loom|#dkr', 'Docker projects: Loom lists folders with a Dockerfile or Compose file. ↻ scans again.', 'tl'),
 ])
 
 SHOTS['loom-repo'] = dict(alt='Loom with a repository open', marks=[
-    m('#path', 'The open repository.', 'tl'),
-    m('text=BRANCHES', 'Branches: click one to switch. Type a name and press + to create a branch.', 'tl'),
-    m('text=FILES', 'Changed files. + stages a file, − unstages it.', 'tl'),
-    m('button:text-is("Diff")', 'Views: Diff (what changed), Graph (commit history), Tree (files), Reflog and Compare.', 'tl'),
-    m('textarea', 'Write the commit message here.', 'tl'),
-    m('button:text-is("Add all")', 'Add all stages everything. Commit saves the staged changes.', 'tl'),
-    m(['button:text-is("Fetch")', 'button:text-is("Pull")'], 'Fetch and Pull bring changes in from the remote.', 'tl'),
-    m('button:text-is("Push") >> nth=0', 'Push sends your commits to the remote.', 'tl'),
-    m('#rurl', 'Remote (HTTPS) and a GitHub token. The token is used for that one push only and never saved.', 'tl'),
-    m('text=COMMAND FEED', 'Command feed: every git command Loom runs is shown here.', 'tl'),
+    m('loom|#path', 'The open repository.', 'tl'),
+    m('loom|text=BRANCHES', 'Branches: click one to switch. Type a name and press + to create a branch.', 'tl'),
+    m('loom|text=FILES', 'Changed files. + stages a file, − unstages it. In a diff you can also stage single hunks or lines.', 'tl'),
+    m('loom|button:text-is("Diff")', 'Views: Diff, Graph, Tree, Reflog and Compare; then Sync, Pull requests, Branches, Rebase and Workspace; then GitHub Actions, Issues, Releases, History and Stashes.', 'tl'),
+    m('loom|textarea#msg', 'Write the commit message here.', 'tl'),
+    m('loom|button:text-is("Add all")', 'Add all stages everything. Commit saves the staged changes (after a secret scan).', 'tl'),
+    m(['loom|button:text-is("Fetch")', 'loom|button:text-is("Pull")'], 'Fetch and Pull bring changes in from the remote.', 'tl'),
+    m('loom|button:text-is("Push") >> nth=0', 'Push sends your commits to the remote. Sync pulls, then pushes.', 'tl'),
+    m('loom|#rurl', 'Remote (HTTPS). Without a GitHub login you can paste a token here; it is used for that one push only and never saved.', 'tl'),
+    m('loom|text=COMMAND FEED', 'Command feed: every git command Loom runs is shown here.', 'tl'),
 ])
 
 SHOTS['loom-graph'] = dict(alt='Loom commit graph', marks=[
-    m('button:text-is("Graph")', 'The Graph tab.', 'tl'),
-    m('text=Merge branch', 'Each line is a commit; coloured lines show branches and merges.', 'tl'),
+    m('loom|button:text-is("Graph")', 'The Graph tab.', 'tl'),
+    m('loom|text=Merge branch', 'Each line is a commit; coloured lines show branches and merges.', 'tl'),
 ])
 
 SHOTS['requirements'] = dict(alt='The Requirements page', marks=[

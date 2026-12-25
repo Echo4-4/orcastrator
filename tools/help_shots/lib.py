@@ -71,12 +71,16 @@ def make_stubs():
         os.chmod(p,0o755)
 
 def rect_of(pg, sel):
+    """A selector starting with 'loom|' is looked up inside the Loom frame; boxes are in page coordinates."""
     sels = sel if isinstance(sel, list) else [sel]
     boxes=[]
     for one in sels:
         import re as _re
+        base = pg
+        if one.startswith('loom|'):
+            base, one = pg.frame_locator('#loomframe'), one[len('loom|'):]
         mm=_re.match(r'^(.*) >> nth=(-?\d+)$', one)
-        loc = pg.locator(mm.group(1)).locator('visible=true').nth(int(mm.group(2))) if mm else pg.locator(one).locator('visible=true').first
+        loc = base.locator(mm.group(1)).locator('visible=true').nth(int(mm.group(2))) if mm else base.locator(one).locator('visible=true').first
         loc.wait_for(state='visible', timeout=6000)
         bb = loc.bounding_box()
         if not bb: raise RuntimeError('no box '+one)

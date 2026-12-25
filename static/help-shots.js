@@ -228,8 +228,9 @@ const HELP_SHOTS = {
   "alt": "Loom before a repository is open",
   "marks": [
    "Path or link: type a local folder, or paste a GitHub address such as https://github.com/owner/repo.",
-   "Browse: a folder picker, so you do not have to type the path.",
+   "Browse: a folder picker, so you do not have to type the path. Clone copies a repository from GitHub.",
    "Open the repository.",
+   "Login with GitHub: one login for pull requests, Actions, issues and releases. GitHub shows the app name \"Loom by Echo404\".",
    "Help: Loom's own quick reference (or press ?).",
    "Docker projects: Loom lists folders with a Dockerfile or Compose file. ↻ scans again."
   ]
@@ -239,13 +240,13 @@ const HELP_SHOTS = {
   "marks": [
    "The open repository.",
    "Branches: click one to switch. Type a name and press + to create a branch.",
-   "Changed files. + stages a file, − unstages it.",
-   "Views: Diff (what changed), Graph (commit history), Tree (files), Reflog and Compare.",
+   "Changed files. + stages a file, − unstages it. In a diff you can also stage single hunks or lines.",
+   "Views: Diff, Graph, Tree, Reflog and Compare; then Sync, Pull requests, Branches, Rebase and Workspace; then GitHub Actions, Issues, Releases, History and Stashes.",
    "Write the commit message here.",
-   "Add all stages everything. Commit saves the staged changes.",
+   "Add all stages everything. Commit saves the staged changes (after a secret scan).",
    "Fetch and Pull bring changes in from the remote.",
-   "Push sends your commits to the remote.",
-   "Remote (HTTPS) and a GitHub token. The token is used for that one push only and never saved.",
+   "Push sends your commits to the remote. Sync pulls, then pushes.",
+   "Remote (HTTPS). Without a GitHub login you can paste a token here; it is used for that one push only and never saved.",
    "Command feed: every git command Loom runs is shown here."
   ]
  },

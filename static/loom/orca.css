@@ -1,0 +1,25 @@
+/* Loom inside Orcastrator: what differs from the standalone page.
+   Orcastrator's own top bar already shows the Loom name and logo, and its Light / Dark switch drives the colours,
+   so Loom's brand, tagline, theme picker and mode button are not shown. */
+header .brand, header .tag, #theme, #mode { display: none !important; }
+header { padding-top: 10px; padding-bottom: 10px; }
+
+/* Login with GitHub: say which name GitHub will show */
+.acw { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; }
+.ghnote { font-size: 10.5px; line-height: 1.2; color: var(--dim); white-space: nowrap; max-width: 210px; text-align: center; }
+.acw.in .ghnote { display: none; }
+.dlg .ghnote { display: block; white-space: normal; max-width: none; font-size: 12px; margin: 8px 0 0; }
+
+/* Docker projects (Orcastrator's own finder) */
+.dkh { display: flex; align-items: center; }
+.dkh .mini { margin-left: auto; width: 22px; }
+#dklist { max-height: 190px; overflow: auto; margin-bottom: 6px; flex: none; }
+.it.dk { flex-wrap: wrap; gap: 4px 8px; }
+.it.dk .fn { flex: 1 1 100%; }
+.dkt { font: 11px var(--mono); color: var(--dim); }
+.dkt.up { color: var(--success); }
+.it.dk .mini { width: auto; padding: 0 6px; font: 11px var(--mono); }
+.dim .dkreq { display: inline-block; width: auto; padding: 1px 8px; margin: 4px 0 0; font: 11px var(--font-ui); }
+
+/* the Inside Orcastrator help section */
+#help .orcahelp code { white-space: nowrap; }

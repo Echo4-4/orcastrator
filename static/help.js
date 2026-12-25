@@ -21,7 +21,7 @@ const HELP = [
      ["Keep it safe", "Never put keys in your project or in Git. The file is plain text, so delete or deactivate the key in IAM when you no longer need it. AWS recommends temporary sign-in (IAM Identity Center) over long-lived keys."]]],
   ["servers", "Servers", "Connect to your EC2 servers over SSH.", ["Open a server from the list.", "Choose its key and test the connection.", "Run commands in the console."], ["servers", "server"]],
   ["orca", "Orca", "A Docker panel inside Orcastrator.", ["Set up Orca the first time.", "Use the menu to manage containers, images and stacks."], ["orca-setup", "orca-dash", "orca-containers", "orca-detail", "orca-images", "orca-stacks"]],
-  ["loom", "Loom", "Git and GitHub inside Orcastrator.", ["Open a local folder or paste a GitHub address.", "Review changes and history."], ["loom-start", "loom-repo", "loom-graph"]],
+  ["loom", "Loom", "Git and GitHub inside Orcastrator.", ["Open a local folder, paste a GitHub address, or clone one.", "Review, stage (even single lines) and commit; the secret scan checks each commit.", "Login with GitHub for pull requests, Actions, issues and releases. GitHub shows the app name \u201cLoom by Echo404\u201d.", "Each tab has its own address, such as /loom/actions. Press ? inside Loom for its own help."], ["loom-start", "loom-repo", "loom-graph"]],
   ["requirements", "Requirements", "What this computer needs, and how to install what is missing.", ["Missing tools are listed first.", "Copy the install command, run it, then press Check again."], ["requirements"]],
   ["azure", "Azure", "Coming soon. There is nothing to set up yet.", [], ["soon"]],
   ["gcp", "Google Cloud", "Coming soon. There is nothing to set up yet.", [], ["soon"]],

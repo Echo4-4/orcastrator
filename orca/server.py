@@ -36,6 +36,7 @@ class App:
         self.hosts = LOCAL_HOSTS | set(extra_hosts)
         self.panel = Panel(data_dir)
         self.servers = Servers(self.store, self.runner, data_dir, self.panel)
+        loom.use_data_dir(data_dir)
 
     def analyze(self, graph):
         prov = providers.get(graph["settings"].get("provider", "aws"))
@@ -435,10 +436,15 @@ def make_handler(app):
     def srv_job_stop(h, q, b):
         h.send_json({"job": app.servers.stop_job(b.get("id", ""))})
 
-    def loom_route(fn):
-        def go(h, q, b):
+    def loom_route(method):
+        """/api/loom/<name>: Loom's API (orca/loom.py maps each name to a loom_core function)."""
+        def go(h, q, b, name):
             try:
-                out = fn(b)
+                out = loom.handle(method, name, b if method != "GET" else None)
+            except loom.LoomError as e:            # Loom's refusals keep their status and message
+                d = e.detail
+                return h.send_json({"error": d if isinstance(d, str) else str(d.get("message", d)) if isinstance(d, dict) else str(d),
+                                    "detail": d}, e.status_code)
             except OSError as e:  # a vanished file, no permission...: show it in the page, don't crash the thread
                 raise ValueError(e.strerror or str(e))
             h.send_json(out)
@@ -469,7 +475,7 @@ def make_handler(app):
         (SP, "GET", srv_get), (SP + "/settings", "POST", srv_settings), (SP + "/check", "POST", srv_check),
         (SP + "/install-docker", "POST", srv_install), (SP + "/run", "POST", srv_run), (SP + "/orca", "POST", srv_orca),
         (SP + "/key", "GET", srv_key), (SP + "/key-upload", "POST", srv_key_upload), (SP + "/key-forget", "POST", srv_key_forget),
-        *[(f"/api/loom/{name}", "POST", loom_route(fn)) for name, fn in loom.HANDLERS.items()],
+        *[(r"/api/loom/([a-z_]+(?:/[a-z_]+){0,2})", m, loom_route(m)) for m in ("GET", "POST", "PUT")],
     ]
     return H
 

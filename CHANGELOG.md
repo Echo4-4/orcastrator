@@ -1,8 +1,27 @@
 # Changelog
 
 All notable changes to Orcastrator. The version lives in `orca/__init__.py` (`python3 orcastrator.py --version`
-prints it, and the home page shows it). Versions follow [Semantic Versioning](https://semver.org): a new feature raises
+prints it, and the sidebar shows it under the Orcastrator name). Versions follow [Semantic Versioning](https://semver.org): a new feature raises
 the middle number, a fix raises the last one.
+
+## 0.2.0: The latest Loom
+
+- Loom inside Orcastrator is now the full, current Loom: sync, error doctor, conflict resolver, hunk and line staging,
+  interactive rebase, branch health and review, workspace, settings, Login with GitHub, pull requests and reviews,
+  Actions runs, logs, badges, templates and deployment approvals, issues, tags and releases, secret scan on commit,
+  blame, file history, clone, amend, revert, cherry-pick and the stash list.
+- Loom's Git and GitHub logic now comes from Loom's standard-library `loom_core.py`, copied unchanged into
+  `orca/loom_core.py`. `orca/loom_core.json` records the Loom version and commit; `tools/update_loom_core.py` updates
+  the copy (and Loom's page) and `--check` says whether it is current. `orca/loom.py` is now a thin layer over it.
+- Login with GitHub (device flow, no client secret) through Loom's GitHub App, so GitHub shows "Loom by Echo404"; the
+  page says so under the button. The login is kept in the system keychain as `orcastrator-github`, separate from the
+  standalone Loom's, or in memory only without `keyring`. `ORCA_GITHUB_CLIENT_ID` and `ORCA_GITHUB_APP_SLUG` select
+  another GitHub App.
+- Loom follows Orcastrator's Light / Dark switch and keeps the Docker project finder and page addresses; every Loom tab
+  now has an address (`/loom/actions`, `/loom/pr`...). Loom's settings are saved in Orcastrator's data folder.
+- Changed: reading a file that does not exist through `/api/loom/file` now answers 404 (was 400), as Loom does.
+- Help screenshots for Loom updated.
+- Fixed: the version number now shows in the sidebar (0.1.1 put it on the old home page, which the dashboard replaces).
 
 ## 0.1.1: Housekeeping
 

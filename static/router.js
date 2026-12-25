@@ -39,7 +39,7 @@
       else if (sec === "servers") await serversView(a, b);
       else if (sec === "requirements") await requirementsView(a);
       else if (sec === "help") await helpView(a);
-      else if (sec === "loom") await loomView(["diff", "graph", "tree", "reflog", "compare"].includes(a) ? a : undefined);
+      else if (sec === "loom") await loomView(LOOM_TABS.includes(a) ? a : undefined);
       else if (sec === "aws") {
         if (!a) await hub(S.schemas.aws);
         else if (!S.projects.some(p => p.id === a)) { toast("No project called " + a); history.replaceState(null, "", "/aws"); await hub(S.schemas.aws); }
